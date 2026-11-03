@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>도로 노면관측 지도</title>
+<!-- 휴대폰 홈 화면에 앱처럼 설치(PWA) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1e3a5f">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="노면결빙">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script>
+  if('serviceWorker' in navigator){
+    addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+</script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<!-- 휴대폰에서 한 손가락 스크롤이 지도에 갇히지 않도록: 지도 이동은 두 손가락 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet-gesture-handling@1.2.2/dist/leaflet-gesture-handling.min.css">
+<script src="https://cdn.jsdelivr.net/npm/leaflet-gesture-handling@1.2.2/dist/leaflet-gesture-handling.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{
+  --ink:#0f1b2d; --sub:#5b6778; --line:#e2e7ee; --danger:#dc2626; --route:#2563eb; --navy:#1e3a5f;
+}
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;background:#e8edf2;color:var(--ink);
+  font-family:Pretendard,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{width:100%;height:100%;margin:0;padding:0}
+.map-card{position:relative;width:100%;height:100%;min-height:360px;overflow:hidden}
+#map{width:100%;height:100%}
+#map:not(.satellite-view) .leaflet-tile-pane{filter:grayscale(.75) brightness(1.04) contrast(.95)}
+.map-head{position:absolute;z-index:1000;top:18px;left:60px;right:18px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;pointer-events:none}
+.map-title,.legend{background:rgba(255,255,255,.96);border:1px solid var(--line);border-radius:12px;box-shadow:0 2px 12px rgba(15,27,45,.16)}
+.map-title{padding:12px 16px}
+.map-title h1{margin:0;font-size:20px;font-weight:800;letter-spacing:-.02em}
+.map-title p{margin:3px 0 0;font-size:13px;color:var(--sub)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;padding:12px 14px;font-size:13px;font-weight:700;color:var(--ink)}
+.legend-item{display:flex;align-items:center;gap:7px;white-space:nowrap}
+.legend-line{display:inline-block;width:24px;border-top:5px solid var(--route);border-radius:4px}
+.legend-line.danger{border-color:var(--danger)}
+.legend-pending{font-size:11px;font-weight:600;color:var(--sub)}
+.legend-hint{font-weight:600;color:var(--sub)}
+.legend-hint::before{content:"↗";display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-right:5px;border:1px solid #94a3b8;border-radius:50%;font-size:11px;color:#475569}
+.legend-line.report{border-color:#f59e0b;border-top-style:dotted}
+.reports-status{flex-basis:100%;font-size:11px;font-weight:500;color:var(--sub)}
+#observations-legend{display:contents}
+.photo-form{margin-top:10px;padding-top:9px;border-top:1px solid var(--line)}
+.photo-form label{display:block;font-size:12px;font-weight:700;margin-bottom:5px}
+.photo-form input[type="file"]{width:100%;font:inherit;font-size:13px;padding:7px;border:1px solid var(--line);border-radius:6px}
+.photo-file{margin-bottom:5px}
+.photo-form button{font:inherit;font-size:12px;font-weight:700;padding:6px 9px;margin-top:6px;border:0;border-radius:6px;background:var(--navy);color:#fff;cursor:pointer}
+.photo-form button[data-photo-attachment-remove]{margin-left:4px;background:#64748b}
+.photo-status{font-size:12px;color:var(--sub);margin:5px 0 0}
+.attached-photo{display:block;width:100%;max-height:180px;object-fit:contain;margin-top:7px;border:1px solid var(--line);border-radius:8px;background:#f8fafc}
+.attached-photo[hidden]{display:none}
+.sample-photo{display:block;width:100%;max-height:140px;object-fit:cover;margin-top:8px;border:1px solid var(--line);border-radius:8px}
+.sample-caption{margin:4px 0 0;font-size:11px;color:var(--sub)}
+#map .leaflet-popup-content{max-height:55vh;overflow-y:auto;overscroll-behavior:contain}
+.locate-control-button{display:block;min-width:40px;height:40px;padding:0 10px;border:0;background:#fff;color:var(--ink);font:700 13px Pretendard,"Malgun Gothic",sans-serif;cursor:pointer}
+.locate-control-button:disabled{color:var(--sub);cursor:wait}
+@media (max-width:600px){
+  .map-head{top:10px;left:54px;right:10px;flex-direction:column;align-items:stretch}
+  .map-title{align-self:flex-start;padding:9px 12px}
+  .map-title h1{font-size:17px}
+  .map-title p{font-size:12px}
+  .legend{align-self:flex-start;gap:10px;padding:9px 11px;font-size:12px}
+  .legend-line{width:19px}
+  #map .leaflet-control-layers{margin:0 10px 24px 0;font-size:14px}
+  #map .leaflet-control-layers-expanded{padding:8px 10px}
+  #map .leaflet-control-layers label{min-height:34px;display:flex;align-items:center}
+  #map .leaflet-control-locate{margin:0 0 24px 10px}
+  .locate-control-button{min-width:48px;height:48px;font-size:14px}
+  #map .leaflet-popup-content-wrapper{max-width:calc(100vw - 44px)}
+  #map .leaflet-popup-content{width:min(280px,calc(100vw - 76px))!important;max-height:52vh;margin:12px}
+  .map-card.popup-open .map-head{display:none}
+  .photo-form input[type="file"]{font-size:14px;padding:10px}
+  .photo-form button{min-height:40px;padding:9px 12px}
+  .attached-photo{max-height:30vh}
+  .sample-photo{max-height:24vh}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <main class="map-card">
+    <div class="map-head">
+      <div class="map-title">
+        <h1>도로 노면관측 지도</h1>
+        <p>관측자료 경로 · 결빙위험 · 현장 제보</p>
+      </div>
+      <div class="legend" aria-label="지도 범례">
+        <div id="observations-legend"></div>
+        <div class="legend-item"><span class="legend-line danger"></span>결빙위험 구간</div>
+        <div class="legend-item"><span class="legend-line report"></span>현장 제보</div>
+        <div class="legend-item legend-hint">위험구간 선택 · 상세정보</div>
+        <div id="reports-status" class="reports-status" aria-live="polite">GitHub 제보를 불러오는 중입니다.</div>
+      </div>
+    </div>
+    <div id="map"></div>
+  </main>
+</div>
+
+<script src="road-observations.js?v=84920eccab"></script>
+<script src="observation-targets.js?v=4"></script>
+<script>
+/* ---------- 판정 기준 (상세 화면 analysis.html 기본값과 동일) ---------- */
+const DANGER_ROAD_TEMP = -1;
+const CAUTION_ROAD_TEMP = 1;
+const DANGER_FRICTION = 0.3;
+const MAX_PLAUSIBLE_KMH = 200;
+const MAX_GAP_MINUTES = 5;
+// 관측 대상 메뉴는 미리 정하지 않고 내장자료의 target(관측 대상 이름)별로 만든다 (observation-targets.js)
+const GROUPS = groupObservationsByTarget(BUILTIN_OBSERVATIONS);
+const WEEKDAYS = ['일','월','화','수','목','금','토'];
+const OBSERVATION_TARGETS = [...new Set(GROUPS.map(group => group.target))];
+const OBSERVATION_COLORS = ['#2563eb', '#7c3aed', '#0891b2', '#16845b', '#c2410c'];
+function observationTargetLabel(target){
+  return /^20\d{2}$/.test(target) ? `${target}년 관측자료` : target;
+}
+function observationColor(target){
+  return OBSERVATION_COLORS[Math.max(0, OBSERVATION_TARGETS.indexOf(target)) % OBSERVATION_COLORS.length];
+}
+document.getElementById('observations-legend').innerHTML = OBSERVATION_TARGETS.map(target =>
+  `<div class="legend-item"><span class="legend-line" style="border-color:${observationColor(target)}"></span>${escapeHtml(observationTargetLabel(target))}</div>`
+).join('');
+
+/* ---------- 파싱 · 좌표 보정 (analysis.html과 같은 규칙) ---------- */
+function parseTimeMs(t){
+  const m = String(t).match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if(!m) return NaN;
+  return new Date(+m[1], +m[2]-1, +m[3], +m[4], +m[5], +(m[6] || 0)).getTime();
+}
+function haversineKm(a, b){
+  const R = 6371, rad = Math.PI/180;
+  const dLat = (b[0]-a[0])*rad, dLon = (b[1]-a[1])*rad;
+  const h = Math.sin(dLat/2)**2 + Math.cos(a[0]*rad)*Math.cos(b[0]*rad)*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+function parseRows(text){
+  const rows = [];
+  text.split(/\r?\n/).forEach(raw => {
+    const line = raw.trim();
+    if(!line || line.startsWith('#') || line === '*') return;
+    const p = line.split(',');
+    if(p.length < 21) return;
+    const time = p[0].trim();
+    if(!time || time === '*') return;
+    const latDec = (p[9] || '').trim(), lonDec = (p[11] || '').trim();
+    if(!/^\d{1,4}$/.test(latDec) || !/^\d{1,4}$/.test(lonDec)) return;
+    const lat = Number(p[8]) + Number(latDec)/10000;
+    const lon = Number(p[10]) + Number(lonDec)/10000;
+    const roadTemp = parseFloat(p[14]);
+    if(!isFinite(lat) || !isFinite(lon) || !isFinite(roadTemp)) return;
+    if(lat < 30 || lat > 40 || lon < 120 || lon > 135) return;
+    rows.push({ time, ms: parseTimeMs(time), lat, lon, roadTemp, airTemp: parseFloat(p[2]), friction: parseFloat(p[16]) });
+  });
+  rows.sort((a, b) => a.ms - b.ms);
+  return rows;
+}
+// 위·경도 정수부가 한 박자 늦게 올라가는 로거 결함 복원 (analysis.html repairIntegerCarry와 동일)
+function repairIntegerCarry(rows){
+  for(let i = 0; i < rows.length; i++){
+    const cur = rows[i], ref = rows[i-1] || rows[i+1];
+    if(!ref) continue;
+    const dtHr = Math.max(Math.abs(cur.ms - ref.ms)/3600000, 1/3600);
+    if(haversineKm([ref.lat, ref.lon], [cur.lat, cur.lon]) / dtHr <= MAX_PLAUSIBLE_KMH) continue;
+    let best = null;
+    [-1, 0, 1].forEach(dLat => [-1, 0, 1].forEach(dLon => {
+      if(!dLat && !dLon) return;
+      const lat = cur.lat + dLat, lon = cur.lon + dLon;
+      const dist = haversineKm([ref.lat, ref.lon], [lat, lon]);
+      if(!best || dist < best.dist) best = { lat, lon, dist };
+    }));
+    if(best && best.dist / dtHr <= MAX_PLAUSIBLE_KMH){ cur.lat = best.lat; cur.lon = best.lon; }
+  }
+  return rows;
+}
+// 기록 공백(5분 초과)이나 비현실적 이동(200km/h 초과)은 이어진 주행으로 보지 않는다
+function isBreak(a, b){
+  const dist = haversineKm([a.lat, a.lon], [b.lat, b.lon]);
+  const dtHr = Math.abs(b.ms - a.ms)/3600000;
+  if(!isFinite(dtHr) || dtHr <= 0) return dist > 1;
+  if(dtHr*60 > MAX_GAP_MINUTES) return true;
+  return dist/dtHr > MAX_PLAUSIBLE_KMH;
+}
+function severityOf(r){
+  if(r.roadTemp <= DANGER_ROAD_TEMP || (isFinite(r.friction) && r.friction <= DANGER_FRICTION)) return 2;
+  return r.roadTemp <= CAUTION_ROAD_TEMP ? 1 : 0;
+}
+
+/* ---------- 하루치 관측 요약 ---------- */
+function summarizeDay(file){
+  const rows = repairIntegerCarry(parseRows(file.text));
+  rows.forEach(r => { r.sev = severityOf(r); });
+
+  let km = 0;
+  for(let i = 1; i < rows.length; i++){
+    if(!isBreak(rows[i-1], rows[i])) km += haversineKm([rows[i-1].lat, rows[i-1].lon], [rows[i].lat, rows[i].lon]);
+  }
+
+  // 결빙위험 판정이 연속된 관측점을 하나의 구간으로 묶음
+  const spans = [];
+  let cur = null;
+  rows.forEach((r, i) => {
+    if(r.sev === 2){
+      if(cur && isBreak(rows[i-1], r)){ spans.push(cur); cur = null; }
+      (cur = cur || []).push(r);
+    } else if(cur){ spans.push(cur); cur = null; }
+  });
+  if(cur) spans.push(cur);
+  const dangerSpans = spans.map(pts => {
+    let len = 0;
+    for(let i = 1; i < pts.length; i++) len += haversineKm([pts[i-1].lat, pts[i-1].lon], [pts[i].lat, pts[i].lon]);
+    const coldest = pts.reduce((m, p) => p.roadTemp < m.roadTemp ? p : m, pts[0]);
+    return { pts, len, coldest, start: pts[0], end: pts[pts.length-1] };
+  }).sort((a, b) => (b.len - a.len) || (a.coldest.roadTemp - b.coldest.roadTemp));
+
+  const startHour = rows.length ? new Date(rows[0].ms).getHours() : 0;
+  // 출발 시각 기준: 03~07시 새벽, 17시 이후 저녁, 그 외 낮
+  const period = (startHour >= 3 && startHour < 8) ? 'dawn' : (startHour >= 17 ? 'eve' : 'day');
+  const n = rows.length || 1;
+  const coldest = rows.reduce((m, r) => (!m || r.roadTemp < m.roadTemp) ? r : m, null);
+  return {
+    file, rows, km, dangerSpans, period, coldest,
+    dangerPct: rows.filter(r => r.sev === 2).length / n * 100,
+    cautionPct: rows.filter(r => r.sev === 1).length / n * 100,
+    riskPct: rows.filter(r => r.sev > 0).length / n * 100
+  };
+}
+
+/* ---------- 표시 형식 ---------- */
+const pad = n => String(n).padStart(2, '0');
+function fmtDate(ms){ const d = new Date(ms); return `${d.getFullYear()}.${pad(d.getMonth()+1)}.${pad(d.getDate())}(${WEEKDAYS[d.getDay()]})`; }
+function fmtHM(ms){ const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function fmtTemp(t){ return (t < 0 ? '−' : '') + Math.abs(t).toFixed(1) + '℃'; }
+
+/* ---------- 지도 ---------- */
+const map = L.map('map', { zoomControl: true, scrollWheelZoom: true, gestureHandling: L.Browser.mobile });
+map.createPane('dangerPane');
+map.getPane('dangerPane').style.zIndex = '450';
+map.createPane('reportPane');
+map.getPane('reportPane').style.zIndex = '460';
+const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 18, attribution: '© OpenStreetMap contributors'
+}).addTo(map);
+const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  maxZoom: 19,
+  attribution: 'Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community'
+});
+L.control.layers({
+  '일반 지도': streetLayer,
+  '위성영상': satelliteLayer
+}, null, { position: 'bottomright', collapsed: false }).addTo(map);
+let locatingButton;
+const locateControl = L.control({ position: 'bottomleft' });
+locateControl.onAdd = () => {
+  const container = L.DomUtil.create('div', 'leaflet-bar leaflet-control leaflet-control-locate');
+  locatingButton = L.DomUtil.create('button', 'locate-control-button', container);
+  locatingButton.type = 'button';
+  locatingButton.textContent = '＋ 현장 제보';
+  locatingButton.setAttribute('aria-label', '현재 위치에서 현장 제보 시작');
+  L.DomEvent.disableClickPropagation(container);
+  L.DomEvent.on(locatingButton, 'click', () => {
+    if(!('geolocation' in navigator)){
+      alert('이 기기 또는 브라우저에서는 위치 확인을 지원하지 않습니다.');
+      return;
+    }
+    locatingButton.disabled = true;
+    locatingButton.textContent = '위치 확인 중…';
+    map.locate({ setView: false, maxZoom: 16, enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  });
+  return container;
+};
+locateControl.addTo(map);
+let currentLocationLayer;
+map.on('locationfound', event => {
+  locatingButton.disabled = false;
+  locatingButton.textContent = '＋ 현장 제보';
+  if(currentLocationLayer) map.removeLayer(currentLocationLayer);
+  const locationPhotoKey = `road-icing-location-photo:${event.latlng.lat.toFixed(5)},${event.latlng.lng.toFixed(5)}`;
+  const locationMarker = L.circleMarker(event.latlng, {
+    radius: 9,
+    color: '#fff',
+    weight: 3,
+    fillColor: '#2563eb',
+    fillOpacity: 1
+  }).bindPopup(
+    `<b>현장 제보 위치</b><br>` +
+    `위도 ${event.latlng.lat.toFixed(5)} · 경도 ${event.latlng.lng.toFixed(5)}<br>` +
+    `위치 정확도 약 ${Math.round(event.accuracy)}m` +
+    `<form class="photo-form" data-photo-key="${escapeHtml(locationPhotoKey)}">` +
+    `<label>현장 사진 촬영 또는 파일 첨부</label>` +
+    `<input class="photo-file" name="photoFile" type="file" accept="image/*" capture="environment">` +
+    `<img class="attached-photo" alt="첨부된 현장 사진" hidden>` +
+    `<button type="button" data-photo-attachment-remove>첨부 사진 삭제</button>` +
+    `<p class="photo-status" aria-live="polite">사진은 이 브라우저에만 저장됩니다. GitHub에 공유하려면 사진 파일과 좌표를 저장소에 추가해 주세요.</p></form>`
+  );
+  currentLocationLayer = L.layerGroup([
+    L.circle(event.latlng, {
+      radius: event.accuracy,
+      color: '#2563eb',
+      weight: 1,
+      fillColor: '#3b82f6',
+      fillOpacity: 0.12
+    }),
+    locationMarker
+  ]).addTo(map);
+  map.setView(event.latlng, Math.max(map.getZoom(), 15));
+  locationMarker.openPopup();
+});
+map.on('locationerror', event => {
+  locatingButton.disabled = false;
+  locatingButton.textContent = '＋ 현장 제보';
+  alert(`현재 위치를 확인하지 못했습니다. ${event.message} HTTPS 연결과 위치 권한을 확인해 주세요.`);
+});
+map.on('baselayerchange', event => {
+  map.getContainer().classList.toggle('satellite-view', event.layer === satelliteLayer);
+});
+let historyLayer = L.layerGroup().addTo(map);
+const reportsLayer = L.layerGroup().addTo(map);
+const reportStatus = document.getElementById('reports-status');
+function validReportPhoto(path){
+  return typeof path === 'string' &&
+    /^reports\/[A-Za-z0-9._/-]+\.(?:jpe?g|png|webp|gif)$/i.test(path) &&
+    !path.split('/').includes('..');
+}
+function renderReports(reports){
+  if(!Array.isArray(reports)) throw new Error('road-reports.json의 reports 값은 배열이어야 합니다.');
+  reportsLayer.clearLayers();
+  let visibleReports = 0;
+  reports.forEach((report, index) => {
+    const lat = Number(report.lat), lon = Number(report.lon);
+    if(!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) return;
+    const photoPath = validReportPhoto(report.photo) ? report.photo : '';
+    const description = typeof report.description === 'string' ? report.description.trim() : '';
+    const date = typeof report.date === 'string' ? report.date.trim() : '';
+    const photo = photoPath
+      ? `<img class="sample-photo" src="${photoPath}" alt="현장 제보 사진" loading="lazy">`
+      : '<p class="sample-caption">사진 경로가 없거나 올바르지 않습니다.</p>';
+    const popup = `<b>현장 제보${date ? ` · ${escapeHtml(date)}` : ''}</b><br>` +
+      `위도 ${lat.toFixed(5)} · 경도 ${lon.toFixed(5)}` +
+      (description ? `<br>${escapeHtml(description)}` : '') + photo;
+    L.circleMarker([lat, lon], {
+      pane: 'reportPane',
+      radius: 9,
+      color: '#fff',
+      weight: 2,
+      fillColor: '#f59e0b',
+      fillOpacity: 1
+    }).bindPopup(popup).addTo(reportsLayer);
+    visibleReports++;
+  });
+  reportStatus.textContent = `GitHub 현장 제보 ${visibleReports}건`;
+}
+fetch('road-reports.json')
+  .then(response => {
+    if(!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
+  })
+  .then(data => renderReports(data.reports))
+  .catch(error => {
+    console.error('GitHub 현장 제보를 불러오지 못했습니다.', error);
+    reportStatus.textContent = 'GitHub 제보 자료를 불러오지 못했습니다. HTTPS 사이트 접속과 road-reports.json을 확인해 주세요.';
+  });
+const PHOTO_LINK_PREFIX = 'road-icing-photo:';
+const PHOTO_DATABASE = 'road-icing-photos';
+const PHOTO_STORE = 'attachments';
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+
+function photoKey(day, span){
+  return PHOTO_LINK_PREFIX + JSON.stringify([
+    day.file.target || '',
+    day.file.name || '',
+    span.start.ms,
+    span.end.ms,
+    span.coldest.lat,
+    span.coldest.lon
+  ]);
+}
+function openPhotoDatabase(){
+  return new Promise((resolve, reject) => {
+    if(!('indexedDB' in window)){
+      reject(new Error('이 브라우저는 사진 파일 저장을 지원하지 않습니다.'));
+      return;
+    }
+    const request = indexedDB.open(PHOTO_DATABASE, 1);
+    request.onupgradeneeded = () => {
+      if(!request.result.objectStoreNames.contains(PHOTO_STORE)){
+        request.result.createObjectStore(PHOTO_STORE);
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('사진 저장소를 열지 못했습니다.'));
+    request.onblocked = () => reject(new Error('다른 탭에서 사진 저장소를 사용 중입니다.'));
+  });
+}
+function getPhotoAttachment(key){
+  return openPhotoDatabase().then(db => new Promise((resolve, reject) => {
+    const transaction = db.transaction(PHOTO_STORE, 'readonly');
+    const request = transaction.objectStore(PHOTO_STORE).get(key);
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(request.error || new Error('첨부 사진을 읽지 못했습니다.'));
+    transaction.oncomplete = () => db.close();
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error || new Error('첨부 사진을 읽지 못했습니다.'));
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('첨부 사진 읽기가 취소되었습니다.'));
+    };
+  }));
+}
+function savePhotoAttachment(key, file){
+  return openPhotoDatabase().then(db => new Promise((resolve, reject) => {
+    const transaction = db.transaction(PHOTO_STORE, 'readwrite');
+    transaction.objectStore(PHOTO_STORE).put(file, key);
+    transaction.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error || new Error('첨부 사진을 저장하지 못했습니다.'));
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('첨부 사진 저장이 취소되었습니다.'));
+    };
+  }));
+}
+function deletePhotoAttachment(key){
+  return openPhotoDatabase().then(db => new Promise((resolve, reject) => {
+    const transaction = db.transaction(PHOTO_STORE, 'readwrite');
+    transaction.objectStore(PHOTO_STORE).delete(key);
+    transaction.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error || new Error('첨부 사진을 삭제하지 못했습니다.'));
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('첨부 사진 삭제가 취소되었습니다.'));
+    };
+  }));
+}
+function dangerPopup(day, span, index){
+  const key = photoKey(day, span);
+  const airTemps = span.pts.map(point => point.airTemp).filter(Number.isFinite);
+  const minAir = airTemps.length ? Math.min(...airTemps) : null;
+  const frictions = span.pts.map(point => point.friction).filter(Number.isFinite);
+  const minFriction = frictions.length ? Math.min(...frictions) : null;
+  const isSample = day.file.name === '1)광주0111_일출전' && index === 0;
+  return `<b>${escapeHtml(observationTargetLabel(day.file.target || '관측자료'))} · 위험구간 ${index + 1}</b><br>` +
+    `${fmtDate(span.coldest.ms)} ${fmtHM(span.start.ms)}~${fmtHM(span.end.ms)}<br>` +
+    `${span.len >= 0.1 ? '약 ' + span.len.toFixed(1) + 'km 연속' : '단일 관측 지점'} · ` +
+    `최저 노면온도 ${fmtTemp(span.coldest.roadTemp)} (${fmtHM(span.coldest.ms)})` +
+    (minAir === null ? '' : `<br>최저 기온 ${fmtTemp(minAir)}`) +
+    (minFriction === null ? '' : `<br>최저 마찰계수 ${minFriction.toFixed(2)}`) +
+    `<br>관측 지점 ${span.pts.length}개` +
+    (isSample ? '<img class="sample-photo" src="sample-road-photo.svg" alt="노면 사진 예시"><p class="sample-caption">사진 예시 · 실제 관측 사진이 아닙니다</p>' : '') +
+    `<form class="photo-form" data-photo-key="${escapeHtml(key)}">` +
+    `<label>사진 촬영 또는 파일 첨부</label><input class="photo-file" name="photoFile" type="file" accept="image/*" capture="environment">` +
+    `<img class="attached-photo" alt="첨부된 현장 사진" hidden>` +
+    `<button type="button" data-photo-attachment-remove>첨부 사진 삭제</button>` +
+    `<p class="photo-status" aria-live="polite">촬영한 사진은 이 기기에 저장되어 바로 표시됩니다.</p></form>`;
+}
+function bindDangerPopup(layer, content){
+  layer.bindPopup(content, {
+    autoClose: true,
+    closeOnClick: true,
+    closeOnEscapeKey: true,
+    autoPan: true
+  });
+  layer.on('click', event => {
+    L.DomEvent.stopPropagation(event);
+    layer.openPopup();
+  });
+  return layer;
+}
+map.on('popupopen', () => map.getContainer().closest('.map-card').classList.add('popup-open'));
+map.on('popupclose', () => map.getContainer().closest('.map-card').classList.remove('popup-open'));
+function showPhotoAttachment(form, file){
+  if(form.dataset.previewUrl) URL.revokeObjectURL(form.dataset.previewUrl);
+  const preview = form.querySelector('.attached-photo');
+  form.dataset.previewUrl = URL.createObjectURL(file);
+  preview.src = form.dataset.previewUrl;
+  preview.hidden = false;
+}
+document.addEventListener('change', event => {
+  const input = event.target.closest('.photo-file');
+  if(!input) return;
+  const form = input.closest('.photo-form');
+  const file = input.files && input.files[0];
+  if(!form || !file) return;
+  const status = form.querySelector('.photo-status');
+  if(!file.type.startsWith('image/')){
+    input.value = '';
+    status.textContent = '이미지 파일만 첨부할 수 있습니다.';
+    return;
+  }
+  if(file.size > MAX_PHOTO_BYTES){
+    input.value = '';
+    status.textContent = '사진은 10MB 이하 파일을 첨부해 주세요.';
+    return;
+  }
+  showPhotoAttachment(form, file);
+  status.textContent = '사진을 반영하고 저장하고 있습니다.';
+  savePhotoAttachment(form.dataset.photoKey, file).then(() => {
+    status.textContent = '사진을 반영하고 저장했습니다.';
+  }).catch(error => {
+    console.error('첨부 사진을 저장하지 못했습니다.', error);
+    if(form.dataset.previewUrl) URL.revokeObjectURL(form.dataset.previewUrl);
+    delete form.dataset.previewUrl;
+    form.querySelector('.attached-photo').removeAttribute('src');
+    form.querySelector('.attached-photo').hidden = true;
+    status.textContent = error.message || '사진 저장에 실패했습니다.';
+  });
+});
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-photo-attachment-remove]');
+  if(!button) return;
+  const form = button.closest('.photo-form');
+  if(!form) return;
+  const status = form.querySelector('.photo-status');
+  deletePhotoAttachment(form.dataset.photoKey).then(() => {
+    if(form.dataset.previewUrl) URL.revokeObjectURL(form.dataset.previewUrl);
+    delete form.dataset.previewUrl;
+    form.querySelector('.attached-photo').removeAttribute('src');
+    form.querySelector('.attached-photo').hidden = true;
+    form.querySelector('.photo-file').value = '';
+    status.textContent = '첨부 사진을 삭제했습니다.';
+  }).catch(error => {
+    console.error('첨부 사진을 삭제하지 못했습니다.', error);
+    status.textContent = error.message || '첨부 사진 삭제에 실패했습니다.';
+  });
+});
+map.on('popupopen', event => {
+  const form = event.popup.getElement().querySelector('.photo-form');
+  if(!form) return;
+  getPhotoAttachment(form.dataset.photoKey).then(file => {
+    if(file && form.isConnected) showPhotoAttachment(form, file);
+  }).catch(error => {
+    console.error('첨부 사진을 불러오지 못했습니다.', error);
+    form.querySelector('.photo-status').textContent = error.message || '첨부 사진을 불러오지 못했습니다.';
+  });
+});
+map.on('popupclose', event => {
+  const form = event.popup.getElement()?.querySelector('.photo-form');
+  if(form && form.dataset.previewUrl){
+    URL.revokeObjectURL(form.dataset.previewUrl);
+    delete form.dataset.previewUrl;
+  }
+});
+
+function drawHistory(){
+  historyLayer.clearLayers();
+  const allLatlngs = [];
+  GROUPS.forEach((group, groupIndex) => {
+    daysOf(groupIndex).forEach(day => {
+      const rows = day.rows;
+      allLatlngs.push(...rows.map(row => [row.lat, row.lon]));
+      for(let i = 1; i < rows.length; i++){
+        const a = rows[i-1], b = rows[i];
+        if(isBreak(a, b)) continue;
+        L.polyline([[a.lat, a.lon], [b.lat, b.lon]], {
+          color: observationColor(group.target), weight: 4, opacity: 0.78, lineCap: 'round'
+        }).addTo(historyLayer);
+      }
+      day.dangerSpans.forEach((span, index) => {
+        const popup = dangerPopup(day, span, index);
+        const isSample = day.file.name === '1)광주0111_일출전' && index === 0;
+        if(span.pts.length > 1){
+          const coldestPoint = L.circleMarker([span.coldest.lat, span.coldest.lon], {
+            className: `danger-click-target${isSample ? ' sample-risk-span' : ''}`,
+            color: '#fff',
+            weight: 2,
+            fillColor: '#dc2626',
+            fillOpacity: 1,
+            radius: L.Browser.touch ? 9 : 6,
+            pane: 'dangerPane'
+          });
+          bindDangerPopup(coldestPoint, popup).addTo(historyLayer);
+          const dangerLine = L.polyline(span.pts.map(point => [point.lat, point.lon]), {
+            className: 'danger-span-line', color: '#dc2626', weight: L.Browser.touch ? 12 : 8, opacity: 0.95, lineCap: 'round', pane: 'dangerPane'
+          });
+          bindDangerPopup(dangerLine, popup).addTo(historyLayer);
+        }else{
+          const coldestPoint = L.circleMarker([span.coldest.lat, span.coldest.lon], {
+            className: `danger-span-line danger-click-target${isSample ? ' sample-risk-span' : ''}`,
+            color: '#fff', weight: 2, fillColor: '#dc2626', fillOpacity: 1, radius: L.Browser.touch ? 9 : 6, pane: 'dangerPane'
+          });
+          bindDangerPopup(coldestPoint, popup).addTo(historyLayer);
+        }
+      });
+    });
+  });
+  if(allLatlngs.length) map.fitBounds(allLatlngs, { padding: [30, 30] });
+}
+function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+const groupDaysCache = new Map();
+function daysOf(i){
+  if(!groupDaysCache.has(i)) groupDaysCache.set(i, GROUPS[i].files.map(summarizeDay).filter(d => d.rows.length));
+  return groupDaysCache.get(i);
+}
+if(GROUPS.length) drawHistory();
+</script>
+</body>
+</html>

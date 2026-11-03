@@ -2,601 +2,1250 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>노면결빙 관측 브리핑</title>
-<!-- 휴대폰 홈 화면에 앱처럼 설치(PWA) -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>새벽 결빙 안내</title>
+<meta name="description" content="관측차량이 3년간 새벽에 달린 길, 10km 중 6km가 얼어 있었습니다. 화물운전자를 위한 겨울 새벽 결빙 안내.">
+<meta property="og:title" content="새벽의 길은 실력으로 못 이깁니다">
+<meta property="og:description" content="관측차량 3년 실측: 새벽 4~8시, 달린 길 10km 중 6km가 결빙 위험. 내 목적지 방면을 확인하세요.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0b1220">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#1e3a5f">
-<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="노면결빙">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script>
-  if('serviceWorker' in navigator){
-    addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-  }
+  if('serviceWorker' in navigator){ addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {})); }
 </script>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<!-- 휴대폰에서 한 손가락 스크롤이 지도에 갇히지 않도록: 지도 이동은 두 손가락 -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet-gesture-handling@1.2.2/dist/leaflet-gesture-handling.min.css">
 <script src="https://cdn.jsdelivr.net/npm/leaflet-gesture-handling@1.2.2/dist/leaflet-gesture-handling.min.js"></script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
+/* 새벽 도로 콘셉트 — 어두운 화면을 의도한 단일 테마 */
 :root{
-  --bg:#f3f5f8; --card:#fff; --ink:#0f1b2d; --sub:#5b6778; --line:#e2e7ee;
-  --danger:#dc2626; --caution:#f59e0b; --normal:#94a3b8; --navy:#1e3a5f;
+  --bg:#0b1220; --bg2:#101a2c; --card:#15213a; --line:#24324d;
+  --ink:#eef3fa; --sub:#a9b6ca; --muted:#7c8aa3;
+  --danger:#f2555a; --caution:#f5a524; --safe:#2dd4bf; --ice:#7dd3fc;
+  --radius:18px; --gut:20px;
 }
 *{box-sizing:border-box}
-html,body{margin:0;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;background:var(--bg);color:var(--ink);
-  font-family:Pretendard,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;-webkit-font-smoothing:antialiased}
-.wrap{max-width:1600px;margin:0 auto;padding:24px 28px 20px}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Pretendard,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
+  -webkit-font-smoothing:antialiased;word-break:keep-all;overflow-x:hidden}
+a{color:var(--ice)}
+.wrap{max-width:760px;margin:0 auto;padding:0 var(--gut)}
+section{padding:72px 0;border-top:1px solid var(--line)}
+.eyebrow{display:inline-block;font-size:13px;font-weight:800;letter-spacing:.08em;color:var(--ice);margin-bottom:10px}
+h2{margin:0 0 14px;font-size:clamp(26px,6.6vw,38px);line-height:1.25;font-weight:800;letter-spacing:-.03em}
+.lead{margin:0 0 26px;color:var(--sub);font-size:18px}
+.num{font-variant-numeric:tabular-nums}
+.d{color:var(--danger)} .c{color:var(--caution)} .s{color:var(--safe)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+.src{margin-top:14px;font-size:13px;color:var(--muted)}
 
-header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:18px}
-.eyebrow{font-size:14px;font-weight:600;color:var(--sub);letter-spacing:.02em}
-h1{margin:4px 0 0;font-size:32px;font-weight:800;letter-spacing:-.02em}
-.roads{display:flex;flex-wrap:wrap;gap:8px}
-.roads button{font:inherit;font-size:16px;font-weight:700;padding:10px 18px;border-radius:10px;
-  border:1px solid var(--line);background:#fff;color:var(--sub);cursor:pointer}
-.roads button.active{background:var(--navy);border-color:var(--navy);color:#fff}
+/* 상단 바 */
+.topbar{position:fixed;inset:0 0 auto 0;z-index:2000;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:10px var(--gut);padding-top:max(10px,env(safe-area-inset-top));background:rgba(11,18,32,.82);backdrop-filter:blur(10px);
+  border-bottom:1px solid transparent;transition:border-color .2s}
+.topbar.scrolled{border-color:var(--line)}
+.top-actions{display:flex;gap:6px}
+.top-actions .btn{padding:0 12px;font-size:14px}
+.scene-menu{position:fixed;z-index:1999;top:calc(64px + env(safe-area-inset-top));right:var(--gut);left:var(--gut);max-width:420px;margin-left:auto;
+  max-height:calc(100svh - 90px);overflow-y:auto;padding:8px;border-radius:16px;border:1px solid var(--line);background:rgba(11,18,32,.97);
+  box-shadow:0 18px 40px rgba(0,0,0,.55);backdrop-filter:blur(10px)}
+.scene-menu[hidden]{display:none}
+.scene-menu a{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 10px;border-radius:10px;color:var(--ink);text-decoration:none;font-weight:700;font-size:15px}
+.scene-menu a:hover,.scene-menu a:focus-visible,.scene-menu a.cur{background:#1a2846}
+.scene-menu em{flex:none;width:40px;font-style:normal;font-size:12px;font-weight:800;color:var(--ice);text-align:center}
+.brand{font-weight:800;font-size:15px;display:flex;align-items:center;gap:8px}
+.brand i{width:10px;height:10px;border-radius:50%;background:var(--danger);box-shadow:0 0 0 4px rgba(242,85,90,.22)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border:1px solid var(--line);
+  border-radius:999px;background:var(--card);color:var(--ink);font:inherit;font-size:15px;font-weight:700;cursor:pointer;text-decoration:none}
+.btn.primary{background:var(--ice);border-color:var(--ice);color:#06263a}
+.btn:focus-visible,.chip:focus-visible,input:focus-visible{outline:3px solid var(--ice);outline-offset:2px}
 
-.headline{background:var(--navy);color:#fff;border-radius:16px;padding:22px 28px;margin-bottom:16px;
-  display:flex;align-items:center;gap:20px;flex-wrap:wrap}
-.headline .big{font-size:28px;font-weight:800;letter-spacing:-.02em;line-height:1.35}
-.headline .big em{font-style:normal;color:#fca5a5}
-.headline .small{font-size:16px;color:#c7d4e6;margin-top:6px}
+/* S1 히어로 — 운전석 시점: 실제 새벽 관측 기록을 재생하며 달린다 */
+.hero{height:100svh;min-height:600px;position:relative;overflow:hidden;border:0;padding:0;background:#05080f;
+  display:flex;flex-direction:column;justify-content:space-between;touch-action:pan-y}
+.hero canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hero .wrap{position:relative;width:100%}
+.hero-top{padding-top:calc(78px + env(safe-area-inset-top));text-shadow:0 2px 14px rgba(0,0,0,.65)}
+.hero .time{font-size:13px;font-weight:700;color:var(--ice);display:flex;align-items:center;gap:8px}
+.hero .time .rec{width:8px;height:8px;border-radius:50%;background:var(--danger);animation:blink 2.4s ease-in-out infinite}
+.hero.paused .time .rec{animation:none;background:var(--muted)}
+@keyframes blink{50%{opacity:.4}}
+.pause{margin-left:auto;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:rgba(5,8,15,.7);color:var(--ink);
+  font:inherit;font-size:13px;font-weight:800;cursor:pointer;text-shadow:none}
+.pause span{font-size:10px;letter-spacing:-1px;margin-right:2px}
+.hero h1{margin:10px 0 8px;font-size:clamp(30px,8.4vw,56px);line-height:1.15;font-weight:900;letter-spacing:-.04em}
+.hero p.cap{margin:0;color:#d5deeb;font-size:16px;max-width:30em}
+.hero p.cap b{color:var(--danger);font-size:1.15em}
+.hero-bottom{padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+.alert{min-height:46px;display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:10px;border-radius:14px;font-weight:800;font-size:15px;line-height:1.35;
+  background:rgba(5,8,15,.72);border:1px solid var(--line);backdrop-filter:blur(6px);transition:background .25s,border-color .25s}
+.alert.danger{background:rgba(120,20,26,.78);border-color:var(--danger)}
+.alert.slip{background:rgba(120,72,6,.82);border-color:var(--caution)}
+.alert.good{background:rgba(6,78,70,.78);border-color:var(--safe)}
+.hud{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:8px}
+.hud > div{background:rgba(5,8,15,.74);border:1px solid var(--line);border-radius:14px;padding:10px 12px;backdrop-filter:blur(6px)}
+.hud small{display:block;font-size:12px;font-weight:700;color:var(--muted)}
+.hud b{display:block;font-size:clamp(22px,6.6vw,32px);font-weight:900;letter-spacing:-.03em;line-height:1.15;white-space:nowrap}
+.hud .speed b{font-size:clamp(30px,9vw,44px)}
+.hud .speed b i{font-style:normal;font-size:13px;color:var(--muted);margin-left:4px}
+.hud .road{border-color:rgba(242,85,90,.55)}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.brake{min-height:58px;border:0;border-radius:14px;background:var(--danger);color:#fff;font:inherit;font-size:17px;font-weight:900;cursor:pointer;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;box-shadow:0 6px 0 #9b2125;transition:transform .06s,box-shadow .06s}
+.brake.on{transform:translateY(4px);box-shadow:0 2px 0 #9b2125}
+.brake small{display:block;font-size:12px;font-weight:700;opacity:.85}
+.controls .btn{min-height:58px;border-radius:14px;font-size:16px}
+.hint{margin:8px 0 0;font-size:12px;color:var(--muted);text-align:center}
 
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
-.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 20px}
-.kpi .label{font-size:15px;color:var(--sub);font-weight:600}
-.kpi .value{font-size:36px;font-weight:800;letter-spacing:-.02em;margin-top:6px;font-variant-numeric:tabular-nums}
-.kpi .value small{font-size:18px;font-weight:700;margin-left:2px}
-.kpi .note{font-size:14px;color:var(--sub);margin-top:4px}
-.kpi.red .value{color:var(--danger)}
+/* 숫자 띠 (히어로 바로 아래) */
+.strip{padding:28px 0 8px;border:0}
+.hero-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 
-.years-card{margin-bottom:16px}
-.years-head{display:flex;justify-content:space-between;align-items:baseline;gap:4px 16px;flex-wrap:wrap}
-.years-head .hint{margin:0 0 10px}
-.years-wrap{overflow-x:auto}
-.years{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
-.years th,.years td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
-.years thead th{font-size:13px;color:var(--sub);font-weight:700;background:#f7f9fb}
-.years th:first-child{text-align:left}
-.years tbody th{font-weight:800}
-.years tbody tr{cursor:pointer}
-.years tbody tr:hover{background:#f7f9fb}
-.years tbody tr.on{background:#eef3fa}
-.years tbody tr.on th{box-shadow:inset 4px 0 0 var(--navy)}
-.years .risk{display:flex;align-items:center;justify-content:flex-end;gap:8px}
-.years .risk .bar{width:90px;height:10px}
-.years .risk b{min-width:40px;font-weight:800}
-.years .hot{color:var(--danger)}
-.years-note{margin:10px 0 0;font-size:13px;color:var(--sub)}
-.main{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(340px,1fr);gap:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
-.card h2{margin:0 0 4px;font-size:19px;font-weight:800}
-.card .hint{font-size:14px;color:var(--sub);margin:0 0 12px}
-.map-card{padding:0;overflow:hidden;position:relative;display:flex;flex-direction:column}
-.map-head{padding:16px 20px 12px;display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
-#map{flex:1;min-height:560px}
-.leaflet-tile-pane{filter:grayscale(.75) brightness(1.04) contrast(.95)}
-.legend{display:flex;gap:16px;font-size:15px;font-weight:600;color:var(--sub);flex-wrap:wrap}
-.legend span::before{content:"";display:inline-block;width:22px;height:6px;border-radius:3px;margin-right:6px;vertical-align:middle;background:var(--c)}
+/* 떠 있는 이동 버튼 */
+.floatnav{position:fixed;z-index:2100;right:max(14px,env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
+.floatnav button{pointer-events:auto;display:inline-flex;align-items:center;gap:6px;min-height:48px;padding:0 16px;border-radius:999px;border:1px solid var(--line);
+  background:rgba(16,26,44,.94);color:var(--ink);font:inherit;font-size:15px;font-weight:800;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.45);
+  opacity:0;transform:translateY(10px);transition:opacity .2s,transform .2s;visibility:hidden}
+.floatnav button.show{opacity:1;transform:none;visibility:visible}
+.floatnav #backBtn{background:var(--ice);border-color:var(--ice);color:#06263a}
+.floatnav svg{width:18px;height:18px}
+.hero-stats div{background:rgba(21,33,58,.75);border:1px solid var(--line);border-radius:14px;padding:12px}
+.hero-stats b{display:block;font-size:22px;font-weight:800}
+.hero-stats small{color:var(--muted);font-size:12px;line-height:1.35;display:block}
+.scroll-cue{margin-top:28px;display:flex;gap:10px;flex-wrap:wrap}
 
-.side{display:flex;flex-direction:column;gap:16px}
-.days{display:flex;flex-direction:column;gap:8px}
-button.day{display:grid;grid-template-columns:150px 1fr 52px;align-items:center;gap:12px;padding:10px 12px;
-  border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;font:inherit;text-align:left;color:inherit}
-button.day:hover{border-color:#b6c2d2}
-button.day.active{border-color:var(--navy);box-shadow:0 0 0 2px var(--navy) inset}
-.day .d{font-size:16px;font-weight:700}
-.day .t{font-size:13px;color:var(--sub);margin-top:2px}
-.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:999px;margin-left:4px;vertical-align:1px}
-.tag.dawn{background:#fee2e2;color:#991b1b}
-.tag.eve{background:#e0e7ef;color:#334155}
-.tag.day{background:#fef3c7;color:#92400e}
-.bar{height:16px;border-radius:5px;background:#eef1f5;overflow:hidden;display:flex}
-.bar i{display:block;height:100%}
-.pct{font-size:18px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+/* S2 제동거리 */
+.brake{display:grid;gap:18px}
+.brake-row .lbl{display:flex;justify-content:space-between;font-weight:700;font-size:15px;margin-bottom:6px}
+.brake-row .lbl small{color:var(--muted);font-weight:600}
+.track{position:relative;height:30px;background:#0d1729;border-radius:8px;overflow:hidden}
+.bar{position:absolute;left:0;top:0;bottom:0;border-radius:0 6px 6px 0;width:0;transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+.bar.dry{background:#5d6b85}
+.bar.ice{background:var(--danger);opacity:.95;top:auto;height:100%}
+.brake-row.truck .track{height:44px;outline:2px solid rgba(242,85,90,.35)}
+.bar span{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-weight:800;font-size:14px;color:#fff;white-space:nowrap}
+.bar.dry span{right:auto;left:calc(100% + 8px);color:var(--sub)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--sub);margin-top:4px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px}
+.callout{margin-top:22px;padding:18px;border-left:4px solid var(--caution);background:rgba(245,165,36,.08);border-radius:0 12px 12px 0;font-weight:600}
 
-.spots{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
-.spot{display:flex;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
-.spot:hover{border-color:#b6c2d2}
-.num{flex:none;width:30px;height:30px;border-radius:50%;background:var(--danger);color:#fff;font-weight:800;
-  display:flex;align-items:center;justify-content:center;font-size:15px}
-.spot .m{font-size:16px;font-weight:700}
-.spot .s{font-size:13px;color:var(--sub);margin-top:2px}
-.empty{font-size:15px;color:var(--sub);padding:8px 2px}
-.pin{width:30px;height:30px;border-radius:50%;background:var(--danger);color:#fff;font-weight:800;font-size:15px;
-  display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.35)}
+/* S3 시계 */
+.hours{display:grid;grid-template-columns:repeat(24,1fr);gap:2px;align-items:end;height:200px;margin:8px 0 6px;position:relative}
+.hcol{position:relative;height:100%;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;cursor:pointer;border-radius:4px 4px 0 0}
+.hcol .seg{width:100%;border-radius:4px 4px 0 0}
+.hcol .seg.caution{background:var(--caution)}
+.hcol .seg.danger{background:var(--danger)}
+.hcol .seg.caution + .seg.danger{border-radius:0}
+.hcol.none::after{content:"";position:absolute;left:30%;right:30%;bottom:0;height:100%;border-left:1px dashed #2c3b58}
+.hcol.sel{background:rgba(125,211,252,.12)}
+.hcol.thin .seg{opacity:.3}
+.hcol .safe{height:3px;background:var(--safe);opacity:.6;border-radius:2px}
+.haxis{display:grid;grid-template-columns:repeat(24,1fr);font-size:11px;color:var(--muted);text-align:center}
+.dawnband{position:absolute;top:-8px;bottom:0;border:1px dashed rgba(242,85,90,.5);border-radius:8px;pointer-events:none}
+.dawnband em{position:absolute;top:-22px;left:0;font-style:normal;font-size:12px;font-weight:800;color:var(--danger);white-space:nowrap}
+.slider{margin-top:22px}
+.slider label{font-weight:800;font-size:15px}
+input[type=range]{width:100%;height:44px;accent-color:var(--ice);margin:4px 0}
+.readout{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;align-items:center}
+.readout .clock{font-size:46px;font-weight:900;letter-spacing:-.03em;line-height:1}
+.readout .verdict{font-size:20px;font-weight:800}
+.readout .detail{grid-column:1/-1;color:var(--sub);font-size:15px}
+.tip{position:fixed;z-index:3000;pointer-events:none;background:#06101f;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.45;max-width:220px;opacity:0;transition:opacity .12s}
+.tip.on{opacity:1}
 
-footer{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--sub);margin-top:14px;line-height:1.6}
-footer a{color:var(--navy);font-weight:700}
+/* S4·S5 비교 */
+.pairs{display:grid;gap:14px}
+.pair{display:grid;gap:8px}
+.pair h3{margin:0;font-size:16px;font-weight:800}
+.pair h3 small{color:var(--muted);font-weight:600;margin-left:6px}
+.pbar{display:grid;grid-template-columns:96px 1fr 58px;align-items:center;gap:10px;font-size:14px}
+.pbar .t{color:var(--sub)}
+.pbar .v{font-weight:800;text-align:right}
+.pbar .track{height:22px}
+.pbar .fill{position:absolute;inset:0 auto 0 0;border-radius:0 6px 6px 0;background:var(--danger);width:0;transition:width 1.1s ease}
+.pbar.after .fill{background:#5d6b85}
 
-@media (max-width:1100px){
-  .main{grid-template-columns:1fr}
-  .kpis{grid-template-columns:repeat(2,1fr)}
-  #map{min-height:440px}
+/* S6 계기판 */
+.gauges{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.gauge{border-radius:var(--radius);padding:20px 10px;border:1px solid var(--line);background:var(--card);text-align:center}
+.gauge small{display:block;color:var(--sub);font-weight:700;font-size:14px}
+.gauge b{display:block;font-size:clamp(32px,9.5vw,60px);white-space:nowrap;font-weight:900;letter-spacing:-.04em;line-height:1.1;margin-top:6px}
+.gauge.road{border-color:rgba(242,85,90,.6);background:linear-gradient(180deg,rgba(242,85,90,.14),var(--card))}
+.gauge em{font-style:normal;font-size:13px;color:var(--muted)}
+
+/* S7 목적지 */
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.chip{min-height:46px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ice);border-color:var(--ice);color:#06263a}
+.mapbox{position:relative;border-radius:var(--radius);overflow:hidden;border:1px solid var(--line)}
+#map{height:min(62vh,520px);min-height:340px;background:#0d1729}
+.dark-tiles{filter:invert(1) hue-rotate(195deg) brightness(.82) contrast(.9) saturate(.35)}
+/* 방면별 언론 보도 팝업 (지도 위) */
+.press-pop{position:absolute;z-index:1100;left:10px;right:10px;bottom:10px;max-height:72%;overflow-y:auto;overscroll-behavior:contain;
+  padding:16px 16px 14px;border-radius:16px;border:2px solid var(--danger);background:rgba(11,18,32,.97);box-shadow:0 16px 40px rgba(0,0,0,.6);
+  animation:popin .28s ease-out}
+.press-pop[hidden]{display:none}
+@keyframes popin{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.pp-close{position:absolute;top:6px;right:6px;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:var(--sub);font-size:26px;line-height:1;cursor:pointer}
+.pp-head{padding-right:40px}
+.pp-warn{display:inline-block;padding:3px 10px;border-radius:6px;background:var(--danger);color:#fff;font-size:12px;font-weight:900;letter-spacing:.02em}
+.pp-head h3{margin:8px 0 0;font-size:20px;font-weight:900;letter-spacing:-.02em;line-height:1.3}
+.pp-obs{margin:8px 0 12px;font-size:15px;font-weight:700;color:var(--ink);line-height:1.5}
+.pp-obs b{color:var(--danger)}
+.pp-item{padding:12px;border-radius:12px;background:#15213a;border:1px solid var(--line);margin-top:8px}
+.pp-item .outlet{margin-bottom:6px}
+.pp-item strong{display:block;font-size:15px;line-height:1.4}
+.pp-item p{margin:4px 0 0;font-size:14px;color:var(--sub);line-height:1.5}
+.pp-item a{display:inline-flex;align-items:center;gap:4px;min-height:40px;margin-top:4px;font-size:14px;font-weight:800;color:var(--ice);text-decoration:none}
+.pp-none{margin:4px 0 0;font-size:13px;color:var(--muted)}
+.pp-reopen{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-top:10px;padding:0 14px;border-radius:999px;border:1px solid var(--danger);
+  background:rgba(242,85,90,.1);color:var(--ink);font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+.map-legend{position:absolute;z-index:500;right:10px;top:10px;background:rgba(6,16,31,.88);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:12px;line-height:1.7}
+.map-legend i{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.map-legend .hs{width:12px;height:12px;border-radius:50%;border:2px solid #fff;background:var(--danger)}
+.toggle{display:flex;align-items:center;gap:10px;margin:12px 0 0;font-size:15px;font-weight:700;cursor:pointer;min-height:44px}
+.toggle input{width:22px;height:22px;accent-color:var(--ice)}
+.cstats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.cstats div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.cstats b{display:block;font-size:26px;font-weight:900;letter-spacing:-.02em}
+.cstats small{color:var(--muted);font-size:12px;line-height:1.4;display:block}
+.cnote{margin:14px 0 0;color:var(--sub);font-size:15px}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#0f1b30;color:var(--ink);border:1px solid var(--line)}
+.leaflet-popup-content{font:14px/1.55 Pretendard,"Malgun Gothic",sans-serif;margin:12px 14px}
+.leaflet-popup-content b{font-size:15px}
+.leaflet-container a.leaflet-popup-close-button{color:var(--sub)}
+.leaflet-control-attribution{background:rgba(6,16,31,.75)!important;color:var(--muted)!important}
+.leaflet-control-attribution a{color:var(--sub)!important}
+
+/* S8 뉴스 */
+.news{display:grid;gap:12px}
+.news .card b{display:block;font-size:38px;font-weight:900;letter-spacing:-.03em;line-height:1.15;margin-top:10px}
+.news .card p{margin:6px 0 0;color:var(--sub);font-size:15px}
+.outlet{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.badge{display:inline-block;padding:3px 9px;border-radius:6px;background:#22314f;color:var(--ink);font-size:12px;font-weight:800;white-space:nowrap}
+.press-title{margin:30px 0 10px;font-size:18px;font-weight:800}
+.press{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.press a{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"badge badge icon" "title title icon" "date date icon";gap:4px 10px;align-items:center;
+  min-height:64px;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none}
+.press a:hover,.press a:focus-visible{border-color:var(--ice)}
+.press .badge{grid-area:badge;justify-self:start}
+.press b{grid-area:title;font-size:15px;line-height:1.4}
+.press small{grid-area:date;color:var(--muted);font-size:12px}
+.press i{grid-area:icon;font-style:normal;font-size:20px;color:var(--ice)}
+
+/* S9 원칙 */
+.rules{counter-reset:r;display:grid;gap:12px;margin:0;padding:0;list-style:none}
+.rules li{counter-increment:r;display:grid;grid-template-columns:52px 1fr;gap:14px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.rules li::before{content:counter(r);display:grid;place-items:center;width:52px;height:52px;border-radius:14px;background:var(--ice);color:#06263a;font-size:24px;font-weight:900}
+.rules b{display:block;font-size:19px;margin-bottom:2px}
+.rules span{color:var(--sub);font-size:15px}
+.share{margin-top:26px;display:flex;gap:10px;flex-wrap:wrap}
+.slogan{margin:40px 0 0;font-size:clamp(24px,6vw,32px);font-weight:900;letter-spacing:-.03em;line-height:1.35}
+
+/* S10 */
+.about{font-size:14px;color:var(--sub)}
+.about h3{color:var(--ink);font-size:15px;margin:22px 0 6px}
+.about ul{margin:0;padding-left:18px}
+.about table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+.about th,.about td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}
+.about th:first-child,.about td:first-child{text-align:left}
+footer{padding:28px 0 calc(40px + env(safe-area-inset-bottom));color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+
+.reveal{opacity:0;transform:translateY(18px);transition:opacity .7s ease,transform .7s ease}
+.reveal.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .reveal{opacity:1;transform:none;transition:none}
+  .bar,.pbar .fill{transition:none}
 }
-/* 휴대폰: 화물연대 등 현장 관계자가 주로 보는 화면 */
-@media (max-width:600px){
-  .wrap{padding:14px 16px calc(20px + env(safe-area-inset-bottom))}
-  header{margin-bottom:12px;gap:12px}
-  .eyebrow{font-size:12px}
-  h1{font-size:22px;line-height:1.3}
-  .roads{width:100%}
-  .roads button{flex:1 1 40%;padding:12px 8px}
-  .headline{padding:16px 18px;border-radius:14px;margin-bottom:12px}
-  .headline .big{font-size:20px}
-  .headline .small{font-size:14px;line-height:1.5}
-  .kpis{gap:10px;margin-bottom:12px}
-  .kpi{padding:12px 14px;border-radius:12px}
-  .kpi .label{font-size:13px;line-height:1.35;word-break:keep-all}
-  .kpi .value{font-size:26px;margin-top:4px}
-  .kpi .value small{font-size:15px}
-  .kpi .note{font-size:12px;line-height:1.45}
-  .years{font-size:13px}
-  .years th,.years td{padding:9px 6px}
-  .years .opt{display:none}
-  .years .risk .bar{display:none}
-  .years .risk b{min-width:34px}
-  .years-note{font-size:12px}
-  .main,.side{gap:12px}
-  .card{padding:16px}
-  .card.map-card{padding:0}
-  .card h2{font-size:17px}
-  .card .hint{font-size:13px;line-height:1.5}
-  .map-head{padding:14px 16px 10px}
-  .legend{gap:6px 12px;font-size:13px}
-  .legend span::before{width:16px}
-  #map{min-height:0;height:min(62vh,420px);flex:none}
-  /* 날짜 · 비율 한 줄, 막대는 아래 전체 폭으로 */
-  button.day{grid-template-columns:1fr auto;grid-template-areas:"info pct" "bar bar";gap:8px 12px;padding:12px 14px}
-  .day > div:first-child{grid-area:info}
-  .day .bar{grid-area:bar;height:10px}
-  .day .pct{grid-area:pct;font-size:20px}
-  .spot{padding:12px}
-  .spot .m{font-size:15px}
-  footer{font-size:12px;flex-direction:column;gap:10px}
-  footer a{display:inline-block;padding:6px 0}
+/* ===== 태블릿 (720px 이상) ===== */
+@media (min-width:720px){
+  .news{grid-template-columns:repeat(2,1fr)}
+  .press{grid-template-columns:repeat(2,1fr)}
+  .hero-bottom{max-width:640px}
 }
-@media print{
-  body{background:#fff}
-  .roads{display:none}
+/* ===== 데스크톱 (1024px 이상): 넓은 화면은 좌우 2단 ===== */
+@media (min-width:1024px){
+  :root{--gut:40px}
+  body{font-size:18px}
+  .wrap{max-width:1200px}
+  section{padding:112px 0}
+  h2{font-size:clamp(34px,3.2vw,46px)}
+  .lead{font-size:19px}
+  /* 장면: 왼쪽 머리말(스크롤해도 붙어 있음) · 오른쪽 그래프 */
+  .split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:72px;align-items:start}
+  .split .sec-head{position:sticky;top:120px}
+  .split .sec-head .lead{margin-bottom:0}
+  .hours{height:240px}
+  .haxis{font-size:12px}
+  /* 첫 화면: 문구는 왼쪽 위, 계기판은 가운데 아래 */
+  .hero-top{padding-top:120px}
+  .hero h1{font-size:clamp(48px,4.6vw,68px)}
+  .hero p.cap{font-size:19px}
+  .hero-bottom{max-width:820px;padding-bottom:32px}
+  .hud b{font-size:34px}
+  .hud .speed b{font-size:46px}
+  .controls{grid-template-columns:1.3fr 1fr}
+  .hint{font-size:13px}
+  .strip{padding:40px 0 0}
+  .hero-stats b{font-size:30px}
+  .hero-stats small{font-size:14px}
+  .hero-stats div{padding:18px 20px}
+  /* 목적지: 지도 왼쪽 크게 · 오른쪽에 수치 */
+  .route-grid{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(300px,1fr);gap:28px;align-items:start}
+  #map{height:640px}
+  .route-side{position:sticky;top:110px;padding-top:60px}
+  .route-side .toggle{margin-top:0}
+  .route-side .cstats{grid-template-columns:1fr;gap:12px}
+  .route-side .cstats b{font-size:34px}
+  .press-pop{left:auto;right:16px;bottom:16px;width:420px;max-height:calc(100% - 32px)}
+  /* 언론 보도: 3열 */
+  .news{grid-template-columns:repeat(3,1fr)}
+  .press{grid-template-columns:repeat(3,1fr)}
+  .gauge b{font-size:64px}
+  .about{max-width:880px}
+  .slogan{font-size:36px}
+  .scene-menu{max-width:380px}
+  /* 마우스 사용자를 위한 반응 */
+  .btn:hover,.chip:hover{border-color:var(--ice)}
+  .rules li{transition:border-color .2s}
+  .rules li:hover{border-color:#3a4f78}
+}
+/* 아주 넓은 화면 */
+@media (min-width:1500px){
+  .wrap{max-width:1320px}
+  #map{height:720px}
+}
+@media (max-width:420px){
+  :root{--gut:16px}
+  section{padding:60px 0}
+  .hero-stats b{font-size:19px}
+  .cstats b{font-size:22px}
+  .pbar{grid-template-columns:84px 1fr 52px}
 }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div>
-      <div class="eyebrow">도로 기상 이동관측 · 겨울철 노면결빙 브리핑</div>
-      <h1 id="title">-</h1>
-    </div>
-    <div class="roads" id="roads" role="group" aria-label="노선 선택">
-    </div>
-  </header>
 
-  <section class="headline">
-    <div>
-      <div class="big" id="headBig">-</div>
-      <div class="small" id="headSmall">-</div>
+<header class="topbar" id="topbar">
+  <div class="brand"><i aria-hidden="true"></i>새벽 결빙 안내</div>
+  <div class="top-actions">
+    <button class="btn" type="button" id="menuBtn" aria-expanded="false" aria-controls="sceneMenu">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>장면 목록</button>
+    <button class="btn" type="button" data-share>공유</button>
+  </div>
+</header>
+<nav class="scene-menu" id="sceneMenu" aria-label="장면 목록" hidden>
+  <a href="#top"><em>처음</em>운전석에서 본 새벽 길</a>
+  <a href="#brake"><em>01</em>빙판 제동거리 4.6배</a>
+  <a href="#clock"><em>02</em>시간대별 위험 · 내 출발 시각</a>
+  <a href="#pairs"><em>03</em>같은 길, 두 시간 차이</a>
+  <a href="#night"><em>04</em>"어젯밤엔 괜찮았는데"</a>
+  <a href="#hidden"><em>05</em>계기판은 노면을 모른다</a>
+  <a href="#route"><em>06</em>내 목적지 방면 지도</a>
+  <a href="#news"><em>07</em>언론 보도 · 공공 통계</a>
+  <a href="#rules"><em>08</em>새벽 운전 3원칙</a>
+  <a href="#about"><em>자료</em>어떻게 쟀나요 · 한계</a>
+</nav>
+
+<main>
+<!-- S1 히어로 -->
+<section class="hero" id="top">
+  <canvas id="drive" aria-hidden="true"></canvas>
+  <div class="wrap hero-top">
+    <div class="time"><span class="rec" aria-hidden="true"></span><span id="hudClock">관측 기록 재생 중</span>
+      <button class="pause" id="pauseBtn" type="button" aria-pressed="false"><span aria-hidden="true">❚❚</span> 멈춤</button></div>
+    <h1>새벽의 길은<br>실력으로 못 이깁니다.</h1>
+    <p class="cap">관측차량이 겨울 새벽(4~8시)에 달린 길,<br><b>10km 중 <span class="num" id="heroKm">6</span>km</b>가 얼어 있었습니다.</p>
+  </div>
+  <div class="wrap hero-bottom">
+    <div class="alert" id="hudAlert" aria-live="polite">실제 관측차량이 달린 새벽 길을 재생합니다</div>
+    <div class="hud">
+      <div class="speed"><small>속도</small><b class="num"><span id="hudSpeed">80</span><i>km/h</i></b></div>
+      <div><small>계기판 외기</small><b class="num" id="hudAir">–</b></div>
+      <div class="road"><small>노면 (실측)</small><b class="num" id="hudRoad">–</b></div>
     </div>
-  </section>
-
-  <section class="kpis">
-    <div class="kpi red"><div class="label">새벽 관측 시 결빙주의·위험 비율</div><div class="value" id="kDawn">-</div><div class="note" id="kDawnNote"></div></div>
-    <div class="kpi red"><div class="label">가장 길게 이어진 결빙위험 구간</div><div class="value" id="kLong">-</div><div class="note" id="kLongNote"></div></div>
-    <div class="kpi"><div class="label">최저 노면온도</div><div class="value" id="kMin">-</div><div class="note" id="kMinNote"></div></div>
-    <div class="kpi"><div class="label">실제 주행 관측</div><div class="value" id="kRuns">-</div><div class="note" id="kRunsNote"></div></div>
-  </section>
-
-  <section class="card years-card" id="yearsCard">
-    <div class="years-head">
-      <h2>연도별 비교</h2>
-      <p class="hint">그해 모든 주행의 관측 지점 기준 · 행을 누르면 그 연도로 바뀝니다</p>
+    <div class="controls">
+      <button class="brake" id="brakeBtn" type="button" aria-label="브레이크 — 누르고 있는 동안 감속">브레이크<small>누르고 있기</small></button>
+      <a class="btn primary" href="#route">내 목적지 방면</a>
     </div>
-    <div class="years-wrap"><table class="years" id="years"></table></div>
-    <p class="years-note">연도마다 주행 시간대가 다릅니다. 낮 주행이 많은 해는 비율이 낮게 나오므로 '새벽 주행 시' 값을 함께 보세요.</p>
-  </section>
+    <p class="hint">빙판 위에서 브레이크를 밟아 보세요 · 키보드 스페이스바도 됩니다</p>
+  </div>
+</section>
 
-  <section class="main">
-    <div class="card map-card">
-      <div class="map-head">
-        <div>
-          <h2 id="mapTitle">-</h2>
+<section class="strip">
+  <div class="wrap">
+    <div class="hero-stats">
+      <div><b class="num" id="hsKm">–</b><small>새벽에 달려 잰 거리</small></div>
+      <div><b class="num d" id="hsMin">–</b><small>가장 차가웠던 노면</small></div>
+      <div><b class="num s" id="hsDay">–</b><small>낮(10~16시) 결빙 위험</small></div>
+    </div>
+  </div>
+</section>
+
+<!-- S2 제동거리 -->
+<section id="brake">
+  <div class="wrap reveal split"><div class="sec-head">
+    <span class="eyebrow">01 · 물리</span>
+    <h2>빙판에서는 같은 브레이크도<br>4.6배 더 미끄러집니다</h2>
+    <p class="lead">한국교통안전공단이 시속 30km로 달리다 급제동한 실험 결과입니다. 경력이 길어도 타이어와 얼음 사이의 마찰은 바뀌지 않습니다.</p></div>
+    <div class="sec-body">
+    <div class="card brake" id="brakeChart" role="img" aria-label="시속 30km 제동거리: 승용차 마른길 1.5m 빙판 10.7m, 버스 3.6m 17.5m, 화물차 2.7m 12.4m">
+      <div class="legend"><span><i style="background:#5d6b85"></i>마른 길</span><span><i style="background:var(--danger)"></i>빙판길</span></div>
+    </div>
+    <div class="callout">이건 <b>시속 30km</b>일 때입니다. 속도가 2배면 제동거리는 약 4배로 늘어납니다. 짐을 실은 화물차는 무거운 만큼 멈추는 데 더 큰 힘이 필요합니다.</div>
+    <p class="src">출처: 한국교통안전공단 제동거리 실험 (2026년 1월 발표, <a href="https://www.kyongbuk.co.kr/news/articleView.html?idxno=4062141" target="_blank" rel="noopener">경북일보 보도</a>)</p>
+    </div>
+  </div>
+</section>
+
+<!-- S3 시계 -->
+<section id="clock">
+  <div class="wrap reveal split"><div class="sec-head">
+    <span class="eyebrow">02 · 시간</span>
+    <h2>위험은 시계를 따라옵니다</h2>
+    <p class="lead">관측 시각별로 달린 길 중 얼어 있던 비율입니다. 새벽 4시부터 해가 올라오는 8시까지가 가장 위험하고, 9시가 넘으면 급격히 줄어듭니다.</p></div>
+    <div class="sec-body">
+    <div class="card">
+      <div class="legend" style="margin-bottom:26px"><span><i style="background:var(--danger)"></i>결빙 위험 (−1℃ 이하)</span><span><i style="background:var(--caution)"></i>결빙 주의 (−1~1℃)</span><span><i style="background:transparent;border:1px dashed #3a4a68"></i>관측 없음</span></div>
+      <div class="hours" id="hours" role="img" aria-label="시간대별 결빙 위험 비율 막대그래프"></div>
+      <div class="haxis" id="haxis" aria-hidden="true"></div>
+      <div class="slider">
+        <label for="hourRange">내 출발 시각을 골라 보세요</label>
+        <input type="range" id="hourRange" min="0" max="23" step="1" value="5">
+        <div class="readout" aria-live="polite">
+          <div class="clock num" id="roClock">05시</div>
+          <div class="verdict" id="roVerdict">–</div>
+          <div class="detail" id="roDetail"></div>
         </div>
-        <div class="legend">
-          <span style="--c:var(--danger)">결빙위험 (노면 −1℃ 이하)</span>
-          <span style="--c:var(--caution)">결빙주의 (노면 1℃ 이하)</span>
-          <span style="--c:var(--normal)">해당 없음</span>
-        </div>
-      </div>
-      <div id="map"></div>
-    </div>
-
-    <div class="side">
-      <div class="card">
-        <h2>주행별 결빙주의·위험 비율</h2>
-        <p class="hint">새벽 주행의 비율이 높습니다 · 주행을 누르면 지도가 바뀝니다</p>
-        <div class="days" id="days"></div>
-      </div>
-      <div class="card">
-        <h2 id="spotTitle">결빙위험 구간</h2>
-        <p class="hint">선택한 날 노면 −1℃ 이하가 이어진 구간 · 누르면 지도에서 확대</p>
-        <ul class="spots" id="spots"></ul>
       </div>
     </div>
-  </section>
-
-  <footer>
-    <div>
-      판정 기준: 결빙위험 = 노면온도 −1℃ 이하 또는 마찰계수 0.3 이하 · 결빙주의 = 노면온도 1℃ 이하<br>
-      과거 관측자료입니다. 현재 도로 상태나 예보가 아니며, 기준 해당이 실제 결빙 확인을 뜻하지는 않습니다. 지도는 기록된 GPS 위치를 연결한 것입니다.
+    <p class="src">관측차량 실측 2023~2025년, 25회 주행 2,612km · 비율은 달린 거리 기준 · 공공 통계로도 결빙 사고 치사율은 4~6시에 가장 높습니다(도로교통공단).</p>
     </div>
-    <div><a href="analysis.html">상세 분석 화면 →</a></div>
-  </footer>
-</div>
+  </div>
+</section>
 
-<script src="road-observations.js?v=84920eccab"></script>
-<script src="observation-targets.js?v=4"></script>
+<!-- S4 같은 길 두 시간 -->
+<section id="pairs">
+  <div class="wrap reveal split"><div class="sec-head">
+    <span class="eyebrow">03 · 같은 길</span>
+    <h2>같은 길, 두 시간 차이</h2>
+    <p class="lead">같은 날 같은 광주 순환 경로를 해 뜨기 전과 후에 두 번 달렸습니다. 길은 같아도 해 뜨기 전에는 다른 도로였습니다.</p></div>
+    <div class="sec-body">
+    <div class="card pairs" id="samePairs"></div>
+    <p class="src">막대 = 그 주행에서 결빙 위험(노면 −1℃ 이하)이었던 거리 비율</p>
+    </div>
+  </div>
+</section>
+
+<!-- S5 어젯밤 -->
+<section id="night">
+  <div class="wrap reveal split"><div class="sec-head">
+    <span class="eyebrow">04 · 착각</span>
+    <h2>"어젯밤엔 괜찮았는데"</h2>
+    <p class="lead">2025년 겨울, 저녁에 달린 길을 다음 날 새벽에 다시 달렸습니다. 저녁엔 얼어 있던 곳이 거의 없었지만, 하룻밤 사이에 노면이 식었습니다.</p></div>
+    <div class="sec-body">
+    <div class="card pairs" id="nightPairs"></div>
+    <p class="src">어제 다녀 본 길이라도 새벽엔 처음 가는 길처럼 달려야 합니다.</p>
+    </div>
+  </div>
+</section>
+
+<!-- S6 계기판 -->
+<section id="hidden">
+  <div class="wrap reveal split"><div class="sec-head">
+    <span class="eyebrow">05 · 보이지 않는 얼음</span>
+    <h2>계기판 온도는 노면을 모릅니다</h2>
+    <p class="lead">차에 뜨는 바깥 기온은 공기 온도입니다. 다리 위, 그늘, 골짜기의 노면은 공기보다 훨씬 차가울 수 있고, 블랙아이스는 눈으로 보이지 않습니다.</p></div>
+    <div class="sec-body">
+    <div class="gauges">
+      <div class="gauge"><small>계기판 바깥 기온</small><b class="num" id="gAir">–</b><em>"영상이네, 괜찮겠지"</em></div>
+      <div class="gauge road"><small>실제 노면온도</small><b class="num d" id="gRoad">–</b><em>얼어 있음</em></div>
+    </div>
+    <p class="cnote" id="hiddenNote"></p>
+    <p class="src">한국교통연구원: 블랙아이스(서리·결빙) 사고 사망자는 눈길 사고의 3.7배이며, 대부분 국도·지방도 등 일반도로에서 발생합니다.</p>
+    </div>
+  </div>
+</section>
+
+<!-- S7 목적지 -->
+<section id="route">
+  <div class="wrap reveal">
+    <span class="eyebrow">06 · 내 길</span>
+    <h2>내 목적지 방면은 어땠을까</h2>
+    <p class="lead">자주 가는 방면을 누르세요. 관측차량이 실제로 달린 경로를 노면온도 색으로 보여줍니다.</p>
+    <div class="route-grid"><div class="route-main">
+    <div class="chips" id="chips" role="group" aria-label="목적지 방면"></div>
+    <div class="mapbox">
+      <div id="map" aria-label="관측 경로 지도"></div>
+      <div class="map-legend" aria-hidden="true">
+        <div><i style="background:var(--danger)"></i>결빙 위험</div>
+        <div><i style="background:var(--caution)"></i>결빙 주의</div>
+        <div><i style="background:var(--safe)"></i>1℃ 초과</div>
+        <div><i class="hs"></i>반복 결빙 지점</div>
+      </div>
+      <div class="press-pop" id="pressPop" role="dialog" aria-labelledby="ppTitle" hidden>
+        <button class="pp-close" type="button" id="ppClose" aria-label="닫기">×</button>
+        <div class="pp-head"><span class="pp-warn">⚠ 결빙 주의 구역</span><h3 id="ppTitle"></h3></div>
+        <p class="pp-obs" id="ppObs"></p>
+        <div id="ppPress"></div>
+      </div>
+    </div>
+    </div><div class="route-side">
+    <label class="toggle"><input type="checkbox" id="dawnOnly" checked> 새벽(4~8시) 기록만 보기</label>
+    <div class="cstats" id="cstats"></div>
+    <p class="cnote" id="cnote"></p>
+    </div></div>
+  </div>
+</section>
+
+<!-- S8 뉴스 -->
+<section id="news">
+  <div class="wrap reveal">
+    <span class="eyebrow">07 · 언론 보도</span>
+    <h2>언론과 공공기관도<br>같은 말을 합니다</h2>
+    <p class="lead">관측차량 기록만이 아닙니다. 전국 교통사고 통계를 분석한 공공기관 발표와 언론 보도에서도 같은 결과가 나옵니다.</p>
+    <div class="news">
+      <article class="card">
+        <div class="outlet"><span class="badge">데일리한국</span><span>2022.12.08 · 도로교통공단 분석</span></div>
+        <b class="d">1.5배</b>
+        <p>결빙 사고 치사율 2.5 — 전체 교통사고(1.6)의 1.5배. 고속국도에서는 16.1로 약 3배입니다.</p>
+      </article>
+      <article class="card">
+        <div class="outlet"><span class="badge">데일리한국</span><span>2022.12.08 · 도로교통공단 분석</span></div>
+        <b class="d">새벽 4~6시</b>
+        <p>결빙 사고 치사율이 가장 높은 시간대(6.5)입니다. 결빙 사고의 38%는 오전 6~10시에 일어났습니다.</p>
+      </article>
+      <article class="card">
+        <div class="outlet"><span class="badge">데일리한국</span><span>2022.12.08 · 도로교통공단 분석</span></div>
+        <b class="c">73%</b>
+        <p>결빙 사고의 73.2%가 12월과 1월에 몰렸습니다. 국도·지방도는 결빙 사고에서 차지하는 비중이 평소의 거의 두 배입니다.</p>
+      </article>
+      <article class="card">
+        <div class="outlet"><span class="badge">경북일보</span><span>2026.01.19 · 한국교통안전공단 발표</span></div>
+        <b class="d">4.6배</b>
+        <p>시속 30km 제동 실험에서 화물차는 빙판길에서 12.4m를 미끄러졌습니다(마른 길 2.7m). 서리·결빙 노면 치사율은 1.97로 마른 노면(1.27)보다 55% 높습니다.</p>
+      </article>
+      <article class="card">
+        <div class="outlet"><span class="badge">한국교통연구원</span><span>카드뉴스 · 2005~2019년 사고 분석</span></div>
+        <b class="d">3.7배</b>
+        <p>블랙아이스(서리·결빙) 사고 사망자는 눈길 사고 사망자의 3.7배입니다. 대부분 지자체가 관리하는 일반도로에서 발생했습니다.</p>
+      </article>
+    </div>
+    <h3 class="press-title">기사 원문 보기</h3>
+    <ul class="press">
+      <li><a href="https://daily.hankooki.com/news/articleView.html?idxno=902107" target="_blank" rel="noopener">
+        <span class="badge">데일리한국</span><b>도로교통공단, 결빙 교통사고 치사율 전체 대비 1.5배</b><small>2022.12.08</small><i aria-hidden="true">↗</i></a></li>
+      <li><a href="https://www.kyongbuk.co.kr/news/articleView.html?idxno=4062141" target="_blank" rel="noopener">
+        <span class="badge">경북일보</span><b>블랙 아이스 사고 치사율, 평소보다 1.6배 높아</b><small>2026.01.19</small><i aria-hidden="true">↗</i></a></li>
+      <li><a href="https://www.koti.re.kr/user/bbs/cardnewsView.do?bbs_no=7731" target="_blank" rel="noopener">
+        <span class="badge">한국교통연구원</span><b>블랙아이스 교통사고, 겨울철 온도 □□℃일 때 가장 위험!</b><small>카드뉴스</small><i aria-hidden="true">↗</i></a></li>
+    </ul>
+    <p class="src">기사 제목은 화면에 맞게 한자 표기 등을 일부 풀어 썼습니다. 링크를 누르면 새 창에서 원문이 열립니다.</p>
+  </div>
+</section>
+
+<!-- S9 원칙 -->
+<section id="rules">
+  <div class="wrap reveal split"><div class="sec-head">
+    <span class="eyebrow">08 · 프로의 새벽 운전</span>
+    <h2>해 뜰 때까지만,<br>이 세 가지</h2></div>
+    <div class="sec-body">
+    <ol class="rules">
+      <li><div><b>4~9시엔 속도부터 줄입니다</b><span>노면이 얼어붙으면 최고속도의 절반으로 달리는 것이 법 기준입니다(도로교통법 시행규칙 제19조). 관측 기준 새벽 4~8시 길의 절반 이상이 얼어 있었습니다.</span></div></li>
+      <li><div><b>다리·고가·터널 입구·그늘에서는 발을 뗍니다</b><span>이런 곳은 노면이 먼저, 더 깊이 얼어붙습니다. 가속·급제동·급차로변경 없이 그대로 지나갑니다.</span></div></li>
+      <li><div><b>차간거리는 평소의 두 배 이상</b><span>빙판에서 화물차 제동거리는 4.6배까지 늘어납니다. 앞차와 거리가 곧 내 제동거리입니다.</span></div></li>
+    </ol>
+    <p class="slogan">늦게 도착하는 건 10분,<br>사고는 생계 전부입니다.</p>
+    <div class="share">
+      <button class="btn primary" type="button" data-share>동료 기사님께 공유</button>
+      <a class="btn" href="#route">내 방면 다시 보기</a>
+    </div>
+    </div>
+  </div>
+</section>
+
+<!-- S10 자료 -->
+<section id="about">
+  <div class="wrap about">
+    <span class="eyebrow">자료와 한계</span>
+    <h3>어떻게 쟀나요</h3>
+    <ul>
+      <li>노면온도 센서를 단 관측차량이 2023·2024·2025년 겨울 전남·광주 도로를 달리며 1분(일부 10초)마다 기록했습니다.</li>
+      <li>노면온도 <b class="d">−1℃ 이하 = 결빙 위험</b>, <b class="c">−1~1℃ = 결빙 주의</b>로 판정했습니다. 비율은 관측 점 개수가 아니라 달린 거리 기준입니다.</li>
+      <li>"반복 결빙 지점"은 약 1km 칸에서 서로 다른 날 2번 이상 결빙 위험이 나온 곳입니다. 도로 이름은 자료에 없어서 기준 지명과 방향으로 표기합니다.</li>
+    </ul>
+    <h3>연도별 관측</h3>
+    <table id="yearTable"><thead><tr><th>연도</th><th>주행</th><th>거리</th><th>결빙 위험</th><th>최저 노면</th></tr></thead><tbody></tbody></table>
+    <h3>꼭 알아두세요</h3>
+    <ul>
+      <li>2024년 관측(11~12월)은 대부분 낮 시간이라 결빙 위험이 거의 없었습니다. 2024년이 안전했다는 뜻이 아니라 관측 시간대가 달랐다는 뜻입니다.</li>
+      <li>특정 날짜와 경로의 기록입니다. 실시간 도로 상황이 아닙니다. 출발 전에는 기상청 도로날씨와 교통 정보를 함께 확인하세요.</li>
+    </ul>
+    <p style="margin-top:18px"><a href="map.html">관측 지도 전체 보기</a> · <a href="analysis.html">상세 분석 화면</a></p>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap">광주지방기상청 관측과 도로 이동관측 자료 · 환경연대 화물운전자 안전 캠페인용 · <span id="gen"></span></div></footer>
+<div class="tip" id="tip" role="tooltip"></div>
+<nav class="floatnav" aria-label="장면 이동">
+  <button type="button" id="backBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>보던 곳으로</span></button>
+  <button type="button" id="topBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15l-6-6-6 6"/></svg><span>처음으로</span></button>
+</nav>
+
+<script src="driver-data.js"></script>
 <script>
-/* ---------- 판정 기준 (상세 화면 analysis.html 기본값과 동일) ---------- */
-const DANGER_ROAD_TEMP = -1;
-const CAUTION_ROAD_TEMP = 1;
-const DANGER_FRICTION = 0.3;
-const MAX_PLAUSIBLE_KMH = 200;
-const MAX_GAP_MINUTES = 5;
+const D = DRIVER_DATA;
+const $ = s => document.querySelector(s);
+const T = t => (t < 0 ? '−' : t > 0 ? '+' : '') + Math.abs(t).toFixed(1) + '℃';
+const pct = v => Math.round(v) + '%';
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sevColor = t => t <= D.criteria.danger ? 'var(--danger)' : t <= D.criteria.caution ? 'var(--caution)' : 'var(--safe)';
+const sevHex = t => t <= D.criteria.danger ? '#f2555a' : t <= D.criteria.caution ? '#f5a524' : '#2dd4bf';
 
-// 관측 대상 메뉴는 미리 정하지 않고 내장자료의 target(관측 대상 이름)별로 만든다 (observation-targets.js)
-const GROUPS = groupObservationsByTarget(BUILTIN_OBSERVATIONS);
-const COLORS = { 2: '#dc2626', 1: '#f59e0b', 0: '#94a3b8' };
-const WEEKDAYS = ['일','월','화','수','목','금','토'];
+/* ---------- S1 ---------- */
+const dawnKm10 = Math.round(D.dawn.dangerPct / 10);
+$('#heroKm').textContent = dawnKm10;
+$('#hsKm').textContent = Math.round(D.dawn.km).toLocaleString() + 'km';
+$('#hsMin').textContent = T(D.overall.minRoad);
+$('#hsDay').textContent = D.day.dangerPct.toFixed(1) + '%';
+$('#gen').textContent = '자료 생성 ' + D.generated;
 
-/* ---------- 파싱 · 좌표 보정 (analysis.html과 같은 규칙) ---------- */
-function parseTimeMs(t){
-  const m = String(t).match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
-  if(!m) return NaN;
-  return new Date(+m[1], +m[2]-1, +m[3], +m[4], +m[5], +(m[6] || 0)).getTime();
-}
-function haversineKm(a, b){
-  const R = 6371, rad = Math.PI/180;
-  const dLat = (b[0]-a[0])*rad, dLon = (b[1]-a[1])*rad;
-  const h = Math.sin(dLat/2)**2 + Math.cos(a[0]*rad)*Math.cos(b[0]*rad)*Math.sin(dLon/2)**2;
-  return 2*R*Math.asin(Math.sqrt(h));
-}
-function parseRows(text){
-  const rows = [];
-  text.split(/\r?\n/).forEach(raw => {
-    const line = raw.trim();
-    if(!line || line.startsWith('#') || line === '*') return;
-    const p = line.split(',');
-    if(p.length < 21) return;
-    const time = p[0].trim();
-    if(!time || time === '*') return;
-    const latDec = (p[9] || '').trim(), lonDec = (p[11] || '').trim();
-    if(!/^\d{1,4}$/.test(latDec) || !/^\d{1,4}$/.test(lonDec)) return;
-    const lat = Number(p[8]) + Number(latDec)/10000;
-    const lon = Number(p[10]) + Number(lonDec)/10000;
-    const roadTemp = parseFloat(p[14]);
-    if(!isFinite(lat) || !isFinite(lon) || !isFinite(roadTemp)) return;
-    if(lat < 30 || lat > 40 || lon < 120 || lon > 135) return;
-    rows.push({ time, ms: parseTimeMs(time), lat, lon, roadTemp, airTemp: parseFloat(p[2]), friction: parseFloat(p[16]) });
-  });
-  rows.sort((a, b) => a.ms - b.ms);
-  return rows;
-}
-// 위·경도 정수부가 한 박자 늦게 올라가는 로거 결함 복원 (analysis.html repairIntegerCarry와 동일)
-function repairIntegerCarry(rows){
-  for(let i = 0; i < rows.length; i++){
-    const cur = rows[i], ref = rows[i-1] || rows[i+1];
-    if(!ref) continue;
-    const dtHr = Math.max(Math.abs(cur.ms - ref.ms)/3600000, 1/3600);
-    if(haversineKm([ref.lat, ref.lon], [cur.lat, cur.lon]) / dtHr <= MAX_PLAUSIBLE_KMH) continue;
-    let best = null;
-    [-1, 0, 1].forEach(dLat => [-1, 0, 1].forEach(dLon => {
-      if(!dLat && !dLon) return;
-      const lat = cur.lat + dLat, lon = cur.lon + dLon;
-      const dist = haversineKm([ref.lat, ref.lon], [lat, lon]);
-      if(!best || dist < best.dist) best = { lat, lon, dist };
-    }));
-    if(best && best.dist / dtHr <= MAX_PLAUSIBLE_KMH){ cur.lat = best.lat; cur.lon = best.lon; }
-  }
-  return rows;
-}
-// 기록 공백(5분 초과)이나 비현실적 이동(200km/h 초과)은 이어진 주행으로 보지 않는다
-function isBreak(a, b){
-  const dist = haversineKm([a.lat, a.lon], [b.lat, b.lon]);
-  const dtHr = Math.abs(b.ms - a.ms)/3600000;
-  if(!isFinite(dtHr) || dtHr <= 0) return dist > 1;
-  if(dtHr*60 > MAX_GAP_MINUTES) return true;
-  return dist/dtHr > MAX_PLAUSIBLE_KMH;
-}
-function severityOf(r){
-  if(r.roadTemp <= DANGER_ROAD_TEMP || (isFinite(r.friction) && r.friction <= DANGER_FRICTION)) return 2;
-  return r.roadTemp <= CAUTION_ROAD_TEMP ? 1 : 0;
-}
+// 상단 바 경계선
+addEventListener('scroll', () => $('#topbar').classList.toggle('scrolled', scrollY > 40), { passive: true });
 
-/* ---------- 하루치 관측 요약 ---------- */
-function summarizeDay(file){
-  const rows = repairIntegerCarry(parseRows(file.text));
-  rows.forEach(r => { r.sev = severityOf(r); });
-
-  let km = 0;
-  for(let i = 1; i < rows.length; i++){
-    if(!isBreak(rows[i-1], rows[i])) km += haversineKm([rows[i-1].lat, rows[i-1].lon], [rows[i].lat, rows[i].lon]);
-  }
-
-  // 결빙위험 판정이 연속된 관측점을 하나의 구간으로 묶음
-  const spans = [];
-  let cur = null;
-  rows.forEach((r, i) => {
-    if(r.sev === 2){
-      if(cur && isBreak(rows[i-1], r)){ spans.push(cur); cur = null; }
-      (cur = cur || []).push(r);
-    } else if(cur){ spans.push(cur); cur = null; }
-  });
-  if(cur) spans.push(cur);
-  const dangerSpans = spans.map(pts => {
-    let len = 0;
-    for(let i = 1; i < pts.length; i++) len += haversineKm([pts[i-1].lat, pts[i-1].lon], [pts[i].lat, pts[i].lon]);
-    const coldest = pts.reduce((m, p) => p.roadTemp < m.roadTemp ? p : m, pts[0]);
-    return { pts, len, coldest, start: pts[0], end: pts[pts.length-1] };
-  }).sort((a, b) => (b.len - a.len) || (a.coldest.roadTemp - b.coldest.roadTemp));
-
-  const startHour = rows.length ? new Date(rows[0].ms).getHours() : 0;
-  // 출발 시각 기준: 03~07시 새벽, 17시 이후 저녁, 그 외 낮
-  const period = (startHour >= 3 && startHour < 8) ? 'dawn' : (startHour >= 17 ? 'eve' : 'day');
-  const n = rows.length || 1;
-  const coldest = rows.reduce((m, r) => (!m || r.roadTemp < m.roadTemp) ? r : m, null);
-  return {
-    file, rows, km, dangerSpans, period, coldest,
-    dangerPct: rows.filter(r => r.sev === 2).length / n * 100,
-    cautionPct: rows.filter(r => r.sev === 1).length / n * 100,
-    riskPct: rows.filter(r => r.sev > 0).length / n * 100
+/* ---------- 장면 목록 메뉴 ---------- */
+(function sceneMenu(){
+  const btn = $('#menuBtn'), menu = $('#sceneMenu');
+  const open = v => {
+    menu.hidden = !v; btn.setAttribute('aria-expanded', String(v));
+    if(v){
+      // 지금 보고 있는 장면 표시
+      let cur = null;
+      menu.querySelectorAll('a').forEach(a => {
+        const s = document.querySelector(a.getAttribute('href'));
+        a.classList.remove('cur');
+        if(s && s.getBoundingClientRect().top <= innerHeight * .4) cur = a;
+      });
+      if(cur){ cur.classList.add('cur'); cur.setAttribute('aria-current', 'true'); }
+      (cur || menu.querySelector('a')).focus({ preventScroll: true });
+    }
   };
-}
+  btn.addEventListener('click', e => { e.stopPropagation(); open(menu.hidden); });
+  menu.addEventListener('click', e => { if(e.target.closest('a')) open(false); });
+  document.addEventListener('click', e => { if(!menu.hidden && !menu.contains(e.target)) open(false); });
+  addEventListener('keydown', e => { if(e.key === 'Escape' && !menu.hidden){ open(false); btn.focus(); } });
+})();
 
-/* ---------- 표시 형식 ---------- */
-const pad = n => String(n).padStart(2, '0');
-function fmtDate(ms){ const d = new Date(ms); return `${d.getMonth()+1}/${d.getDate()}(${WEEKDAYS[d.getDay()]})`; }
-function fmtHM(ms){ const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
-function fmtTemp(t){ return (t < 0 ? '−' : '') + Math.abs(t).toFixed(1) + '℃'; }
-const PERIOD_LABEL = { dawn: '새벽', eve: '저녁', day: '낮' };
-function rangePct(list){
-  const v = list.map(d => Math.round(d.riskPct));
-  const lo = Math.min(...v), hi = Math.max(...v);
-  return lo === hi ? `${hi}%` : `${lo}~${hi}%`;
-}
+/* ---------- 장면 이동: 보던 곳으로 / 처음으로 ---------- */
+(function sceneNav(){
+  const back = $('#backBtn'), top = $('#topBtn');
+  let backY = null;
+  const go = y => scrollTo({ top: y, behavior: reduce ? 'auto' : 'smooth' });
+  function update(){
+    if(backY != null && Math.abs(scrollY - backY) < 60) backY = null;      // 직접 스크롤해 돌아온 경우
+    const showBack = backY != null;
+    back.classList.toggle('show', showBack);
+    // '처음 화면으로' 버튼이 이미 떠 있으면 같은 일을 하는 '처음으로'는 숨긴다
+    top.classList.toggle('show', scrollY > innerHeight * 0.6 && !(showBack && backY < innerHeight * 0.5));
+  }
+  // 화면 안 링크(#route 등)로 이동할 때 출발 위치를 기억한다
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[href^="#"]');
+    if(!a || a.getAttribute('href').length < 2 || !document.querySelector(a.getAttribute('href'))) return;
+    backY = scrollY;
+    back.querySelector('span').textContent = backY < innerHeight * 0.5 ? '처음 화면으로' : '보던 곳으로';
+    setTimeout(update, 50);
+  });
+  back.addEventListener('click', () => { const y = backY; backY = null; go(y); update(); });
+  top.addEventListener('click', () => { backY = null; go(0); update(); });
+  $('.brand').style.cursor = 'pointer';
+  $('.brand').addEventListener('click', () => { backY = null; go(0); });
+  addEventListener('scroll', update, { passive: true });
+  update();
+})();
 
-/* ---------- 지도 ---------- */
-const map = L.map('map', { zoomControl: true, scrollWheelZoom: false, gestureHandling: L.Browser.mobile });
+/* ---------- 히어로: 운전석 시점, 실제 새벽 관측 기록 재생 ---------- */
+(function drive(){
+  const hero = $('#top'), cv = $('#drive'), ctx = cv.getContext('2d');
+  // 재생할 실제 주행: 2023-02-21 새벽 (달린 길의 93%가 결빙 위험)
+  const trk = D.tracks.find(t => t.date === '2023-02-21' && +t.pts[0][4].slice(0, 2) < 7) || D.tracks[0];
+  const pts = trk.pts.filter(p => p[3] != null);
+  const dateTxt = trk.date.replace(/-/g, '.');
 
-// 세로 한 줄 배치(휴대폰)에서는 지도가 목록 위에 있으므로, 날짜/구간을 누르면 지도가 보이게 스크롤
-function revealMap(){
-  if(!window.matchMedia('(max-width:1100px)').matches) return;
-  const r = document.querySelector('.map-card').getBoundingClientRect();
-  if(r.top < 0 || r.bottom > window.innerHeight) document.querySelector('.map-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 18, attribution: '© OpenStreetMap contributors'
-}).addTo(map);
-let routeLayer = L.layerGroup().addTo(map);
-let spotLayer = L.layerGroup().addTo(map);
-const spotMarkers = [];
+  const MAXZ = 75, CAMH = 1.3, LIMIT = 80;
+  const FLOW = .5;   // 화면 속 도로가 흘러가는 빠르기 (실제 속도의 절반 — 어지러움 방지)
+  let w, h, hy, f;
+  let speed = LIMIT, braking = false, dist = 0, idx = 0, last = 0, clock = 0;
+  let curve = 0, curveTarget = 0, curveTimer = 0, spawnTimer = 0, onIce = false, wob = 0;
+  let running = false, raf = 0, alertKey = '';
+  const ice = [], flakes = [];
 
-function drawDay(day){
-  routeLayer.clearLayers();
-  spotLayer.clearLayers();
-  spotMarkers.length = 0;
-  const rows = day.rows;
-  // 위험도가 낮은 선부터 그려 위험 구간이 위에 오도록
-  [0, 1, 2].forEach(level => {
-    for(let i = 1; i < rows.length; i++){
-      const a = rows[i-1], b = rows[i];
-      if(isBreak(a, b)) continue;
-      const sev = Math.max(a.sev, b.sev);
-      if(sev !== level) continue;
-      L.polyline([[a.lat, a.lon], [b.lat, b.lon]], {
-        color: COLORS[sev], weight: sev ? 8 : 4, opacity: sev ? 0.95 : 0.7, lineCap: 'round'
-      }).addTo(routeLayer);
+  function size(){
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    w = cv.clientWidth; h = cv.clientHeight;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    hy = h * 0.47;                       // 지평선
+    f = (h - hy) * 0.95;                 // 원근 배율
+  }
+  // 도로 좌표(x: 좌우 m, y: 높이 m, z: 앞쪽 거리 m) → 화면 좌표. 곡선 도로는 z²에 비례해 휜다
+  function P(x, y, z){
+    const cx = x + curve * z * z - wob;
+    return [w / 2 + cx * f / z, hy + (CAMH - y) * f / z];
+  }
+  // z1~z2 구간의 띠(차선·노면)를 사다리꼴 여러 개로 그린다
+  function strip(x1, x2, z1, z2, fill, steps){
+    steps = steps || 1;
+    ctx.fillStyle = fill;
+    for(let i = 0; i < steps; i++){
+      const a = z1 + (z2 - z1) * i / steps, b = z1 + (z2 - z1) * (i + 1) / steps;
+      const p1 = P(x1, 0, a), p2 = P(x2, 0, a), p3 = P(x2, 0, b), p4 = P(x1, 0, b);
+      ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.lineTo(p3[0], p3[1]); ctx.lineTo(p4[0], p4[1]); ctx.closePath(); ctx.fill();
+    }
+  }
+  function zs(){ // 가까울수록 촘촘한 깊이 눈금
+    const out = [];
+    for(let z = 1.05; z < MAXZ; z *= 1.09) out.push(z);
+    out.push(MAXZ); return out;
+  }
+  const Z = zs();
+
+  function sample(){
+    const i = Math.floor(idx) % pts.length, j = (i + 1) % pts.length, t = idx - Math.floor(idx);
+    const a = pts[i], b = pts[j];
+    return { road: a[2] + (b[2] - a[2]) * t, air: a[3] + (b[3] - a[3]) * t, hm: a[4] };
+  }
+
+  function drawScene(cur, now){
+    // 하늘: 새벽 직전의 남색, 지평선에 희미한 여명
+    const sky = ctx.createLinearGradient(0, 0, 0, hy);
+    sky.addColorStop(0, '#03060c'); sky.addColorStop(.75, '#0b1630'); sky.addColorStop(1, '#2a2f52');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, w, hy + 1);
+    // 먼 산 능선 (곡선에 따라 살짝 움직임)
+    const shift = curve * 4000;
+    ctx.fillStyle = '#070d1a';
+    ctx.beginPath(); ctx.moveTo(0, hy);
+    for(let x = 0; x <= w + 20; x += 20){
+      const u = (x + shift) / w;
+      ctx.lineTo(x, hy - 10 - 16 * Math.abs(Math.sin(u * 3.1)) - 9 * Math.abs(Math.sin(u * 7.3 + 1)));
+    }
+    ctx.lineTo(w, hy); ctx.closePath(); ctx.fill();
+    // 땅
+    ctx.fillStyle = '#05080e'; ctx.fillRect(0, hy, w, h - hy);
+
+    // 노면 (반대 차로 일부 + 우리 2차로 + 갓길)
+    const iceRoad = cur.road <= D.criteria.danger;
+    for(let k = 0; k < Z.length - 1; k++) strip(-5.6, 6.2, Z[k], Z[k + 1], '#10161f');
+    // 결빙 노면이면 전체에 얇은 얼음 광택
+    if(cur.road <= D.criteria.caution){
+      for(let k = 0; k < Z.length - 1; k++) strip(-5.6, 6.2, Z[k], Z[k + 1], iceRoad ? 'rgba(125,211,252,.07)' : 'rgba(125,211,252,.035)');
+    }
+    // 중앙선(노란 겹선), 오른쪽 가장자리(흰 실선)
+    for(let k = 0; k < Z.length - 1; k++){
+      strip(-1.98, -1.86, Z[k], Z[k + 1], 'rgba(245,190,40,.85)');
+      strip(-1.78, -1.66, Z[k], Z[k + 1], 'rgba(245,190,40,.85)');
+      strip(5.3, 5.42, Z[k], Z[k + 1], 'rgba(230,236,245,.75)');
+      strip(-5.5, -5.4, Z[k], Z[k + 1], 'rgba(230,236,245,.35)');
+    }
+    // 차로 경계 흰 점선 — 달린 거리만큼 다가온다 (속도감)
+    const PERIOD = 10, DASH = 4, ph = dist % PERIOD;
+    for(let z = PERIOD - ph; z < MAXZ; z += PERIOD){
+      if(z + DASH < 1.05) continue;
+      strip(1.72, 1.86, Math.max(1.05, z), Math.min(MAXZ, z + DASH), 'rgba(235,240,248,.9)', 3);
+    }
+    // 블랙아이스: 실측 노면이 차가울 때 앞에서 다가오는 얼음판
+    ice.forEach(p => {
+      if(p.z > MAXZ || p.z + p.len < 1.05) return;
+      const z1 = Math.max(1.05, p.z), z2 = Math.min(MAXZ, p.z + p.len);
+      const fade = Math.min(1, (MAXZ - p.z) / 25);
+      // 양 끝이 좁아지는 불규칙한 얼음판 (사각형처럼 보이지 않게)
+      const N = 14, L = [], R = [];
+      for(let i = 0; i <= N; i++){
+        const z = p.z + p.len * i / N;
+        if(z < 1.05 || z > MAXZ) continue;
+        const k = .25 + .75 * Math.sin(Math.PI * i / N), j = Math.sin(p.seed + i * .9) * .3;
+        L.push(P(p.x + j - p.wid * k / 2, 0, z)); R.push(P(p.x + j * .6 + p.wid * k / 2, 0, z));
+      }
+      if(L.length > 1){
+        ctx.fillStyle = `rgba(170,215,245,${p.a * fade})`;
+        ctx.beginPath(); ctx.moveTo(L[0][0], L[0][1]);
+        L.forEach(q => ctx.lineTo(q[0], q[1]));
+        for(let i = R.length - 1; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1]);
+        ctx.closePath(); ctx.fill();
+      }
+      // 반짝이는 결 (헤드라이트 반사) — 안쪽에 가늘고 밝은 띠
+      if(p.z < 40){
+        const SL = [], SR = [];
+        for(let i = 3; i <= 9; i++){
+          const z = p.z + p.len * i / 14;
+          if(z < 1.05 || z > MAXZ) continue;
+          const k = .12 * Math.sin(Math.PI * (i - 3) / 6), c = p.x - p.wid * .12 + Math.sin(p.seed + i * .9) * .3;
+          SL.push(P(c - p.wid * k, 0, z)); SR.push(P(c + p.wid * k, 0, z));
+        }
+        if(SL.length > 1){
+          ctx.fillStyle = `rgba(240,250,255,${.28 * fade})`;
+          ctx.beginPath(); ctx.moveTo(SL[0][0], SL[0][1]);
+          SL.forEach(q => ctx.lineTo(q[0], q[1]));
+          for(let i = SR.length - 1; i >= 0; i--) ctx.lineTo(SR[i][0], SR[i][1]);
+          ctx.closePath(); ctx.fill();
+        }
+      }
+    });
+    // 헤드라이트가 비추는 노면
+    const hl = ctx.createRadialGradient(w / 2, h * 1.02, 10, w / 2, h * .9, h * .62);
+    hl.addColorStop(0, 'rgba(255,238,205,.30)'); hl.addColorStop(.55, 'rgba(255,238,205,.08)'); hl.addColorStop(1, 'rgba(255,238,205,0)');
+    ctx.fillStyle = hl; ctx.fillRect(0, hy, w, h - hy);
+    // 시선 유도봉 (오른쪽 갓길, 15m마다)
+    const PP = 15, pph = dist % PP;
+    for(let z = PP - pph; z < MAXZ; z += PP){
+      if(z < 1.4) continue;
+      const b = P(6.6, 0, z), t = P(6.6, 1.0, z), wpx = Math.max(1, .12 * f / z);
+      ctx.fillStyle = 'rgba(200,208,220,.55)'; ctx.fillRect(b[0] - wpx / 2, t[1], wpx, b[1] - t[1]);
+      const r = P(6.6, .85, z);
+      ctx.fillStyle = z < 45 ? 'rgba(255,170,40,.95)' : 'rgba(255,170,40,.4)';
+      ctx.fillRect(r[0] - wpx / 2, r[1], wpx, Math.max(1, .14 * f / z));
+    }
+    // 눈송이 — 작은 점으로 천천히 (긴 줄무늬는 어지러움을 준다)
+    flakes.forEach(s => {
+      const a = P(s.x, s.y, s.z);
+      if(a[1] < -10 || a[0] < -10 || a[0] > w + 10) return;
+      const r = Math.min(2.2, Math.max(.6, .035 * f / s.z));
+      ctx.fillStyle = `rgba(235,242,252,${Math.min(.75, (MAXZ - s.z) / MAXZ + .1)})`;
+      ctx.beginPath(); ctx.arc(a[0], a[1], r, 0, Math.PI * 2); ctx.fill();
+    });
+    // 앞유리 가장자리 성에와 계기판 그림자 (아래 HUD가 잘 보이도록)
+    const v = ctx.createRadialGradient(w / 2, hy, h * .25, w / 2, hy, h * .95);
+    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(180,210,235,.10)');
+    ctx.fillStyle = v; ctx.fillRect(0, 0, w, h);
+    const dash = ctx.createLinearGradient(0, h * .55, 0, h);
+    dash.addColorStop(0, 'rgba(3,5,10,0)'); dash.addColorStop(1, 'rgba(3,5,10,.82)');
+    ctx.fillStyle = dash; ctx.fillRect(0, h * .55, w, h * .45);
+    const topShade = ctx.createLinearGradient(0, 0, 0, h * .32);
+    topShade.addColorStop(0, 'rgba(3,5,10,.75)'); topShade.addColorStop(1, 'rgba(3,5,10,0)');
+    ctx.fillStyle = topShade; ctx.fillRect(0, 0, w, h * .32);
+    // 빙판 제동 중 붉은 경고 테두리
+    if(onIce && braking){
+      ctx.strokeStyle = 'rgba(242,85,90,.5)';   // 깜빡이지 않는 고정 테두리
+      ctx.lineWidth = 8; ctx.strokeRect(4, 4, w - 8, h - 8);
+    }
+  }
+
+  function setAlert(key, cls, text){
+    if(key === alertKey) return;
+    alertKey = key;
+    const el = $('#hudAlert');
+    el.className = 'alert' + (cls ? ' ' + cls : '');
+    el.textContent = text;
+  }
+
+  function step(now){
+    const dt = Math.min(.05, (now - (last || now)) / 1000);
+    last = now; clock += dt;
+    const cur = sample();
+
+    // 바퀴 아래 얼음판이 있는지
+    onIce = ice.some(p => p.z < 3.2 && p.z + p.len > 1.2 && Math.abs(p.x) < p.wid / 2 + .9);
+    // 속도: 마른 길은 잘 서고, 빙판은 잘 안 선다 (교통안전공단 실험 4.6배를 반영한 감속도)
+    if(braking) speed = Math.max(0, speed - (onIce ? 26 / 4.6 : 26) * dt);
+    else speed = Math.min(LIMIT, speed + 9 * dt);
+    const ms = speed / 3.6 * FLOW;
+    dist += ms * dt;
+    // 관측 기록 재생 속도: 달리는 속도에 비례
+    idx += dt * .8 * (speed / LIMIT);
+    if(idx >= pts.length - 1) idx = 0;
+
+    // 굽은 길: 몇 초마다 새 곡률로 부드럽게
+    curveTimer -= dt * (speed / LIMIT);
+    if(curveTimer <= 0){ curveTarget = (Math.random() - .5) * .0011; curveTimer = 9 + Math.random() * 6; }
+    curve += (curveTarget - curve) * Math.min(1, dt * .2);
+    // 빙판에서 브레이크를 밟으면 차가 좌우로 살짝 밀린다 (느리고 작게)
+    wob = onIce && braking && speed > 5 ? Math.sin(now / 420) * .12 * Math.min(1, speed / 50) : wob * .95;
+
+    // 얼음판 생성 (실측 노면온도에 따라)
+    spawnTimer -= dt * (speed / LIMIT);
+    if(spawnTimer <= 0){
+      if(cur.road <= D.criteria.danger){
+        ice.push({ z: MAXZ, len: 6 + Math.random() * 14, x: -1 + Math.random() * 3.5, wid: 2.4 + Math.random() * 2.6, a: .16 + Math.random() * .12, seed: Math.random() * 9 });
+        spawnTimer = .8 + Math.random() * .9;
+      } else if(cur.road <= D.criteria.caution){
+        ice.push({ z: MAXZ, len: 3 + Math.random() * 5, x: -1 + Math.random() * 4, wid: 1.2 + Math.random() * 1.5, a: .08 + Math.random() * .06, seed: Math.random() * 9 });
+        spawnTimer = 2.2 + Math.random() * 1.5;
+      } else spawnTimer = 1;
+    }
+    ice.forEach(p => { p.z -= ms * dt; });
+    while(ice.length && ice[0].z + ice[0].len < 0) ice.shift();
+    // 눈: 운전자 쪽으로 날아오지 않고 천천히 내려온다
+    flakes.forEach(s => {
+      s.z -= ms * .25 * dt; s.y -= .9 * dt; s.x += Math.sin(clock * .5 + s.p) * .25 * dt;
+      if(s.z < 3 || s.y < 0){ s.z = 6 + Math.random() * (MAXZ - 6); s.y = 3 + Math.random() * 4; s.x = (Math.random() - .5) * 22; }
+    });
+
+    drawScene(cur, now);
+    updateHud(cur);
+  }
+
+  function updateHud(cur){
+    $('#hudSpeed').textContent = Math.round(speed);
+    $('#hudAir').textContent = T(cur.air);
+    const r = $('#hudRoad'); r.textContent = T(cur.road); r.style.color = sevColor(cur.road);
+    $('#hudClock').textContent = `${dateTxt} ${cur.hm} · 실제 새벽 관측 재생`;
+    const hidden = cur.air > 0 && cur.road <= 0 ? ' — 외기는 영상인데도' : '';
+    if(braking && onIce && speed > 3) setAlert('slip', 'slip', '빙판 제동 중! 마른 길보다 4.6배 더 미끄러집니다');
+    else if(cur.road <= D.criteria.danger && speed > 45) setAlert('danger' + hidden, 'danger', `⚠ 결빙 노면${hidden}. 브레이크로 속도를 줄여 보세요`);
+    else if(cur.road <= D.criteria.danger) setAlert('good', 'good', '좋습니다. 얼어붙은 노면은 최고속도의 절반 이하로');
+    else if(cur.road <= D.criteria.caution) setAlert('caution', 'slip', '노면이 얼기 직전입니다. 다리·그늘에서는 이미 얼어 있습니다');
+    else setAlert('ok', '', '이 구간은 노면이 얼지 않았습니다');
+  }
+
+  function loop(now){ step(now); raf = running ? requestAnimationFrame(loop) : 0; }
+  let paused = false;
+  try { paused = localStorage.getItem('drive-paused') === '1'; } catch(e) {}
+  function setRunning(on){
+    on = on && !paused;
+    if(on === running) return;
+    running = on; last = 0;
+    if(on && !raf) raf = requestAnimationFrame(loop);
+  }
+
+  // 브레이크 입력: 버튼 누르고 있기 / 스페이스바·아래 화살표
+  const btn = $('#brakeBtn');
+  const press = v => {
+    if(v && paused && !reduce) setPaused(false);   // 멈춘 상태에서 브레이크를 누르면 다시 달린다
+    braking = v; btn.classList.toggle('on', v); if(reduce && v) staticStep();
+  };
+  // 일시정지 (선택은 이 휴대폰에 기억)
+  const pauseBtn = $('#pauseBtn');
+  function setPaused(v){
+    paused = v;
+    try { localStorage.setItem('drive-paused', v ? '1' : '0'); } catch(e) {}
+    hero.classList.toggle('paused', v);
+    pauseBtn.setAttribute('aria-pressed', String(v));
+    pauseBtn.innerHTML = v ? '<span aria-hidden="true">▶</span> 재생' : '<span aria-hidden="true">❚❚</span> 멈춤';
+    if(v){ braking = false; btn.classList.remove('on'); setRunning(false); }
+    else setRunning(heroInView() && !document.hidden);
+  }
+  pauseBtn.addEventListener('click', () => setPaused(!paused));
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); press(true); try { btn.setPointerCapture(e.pointerId); } catch(err) {} });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => btn.addEventListener(ev, () => press(false)));
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+  btn.addEventListener('keydown', e => { if(e.key === 'Enter') press(true); });
+  btn.addEventListener('keyup', e => { if(e.key === 'Enter') press(false); });
+  const heroInView = () => hero.getBoundingClientRect().bottom > innerHeight * .5;
+  addEventListener('keydown', e => {
+    if((e.code === 'Space' || e.code === 'ArrowDown') && heroInView() && !/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement.tagName)){
+      e.preventDefault(); press(true);
     }
   });
-  day.dangerSpans.slice(0, 5).forEach((s, idx) => {
-    const m = L.marker([s.coldest.lat, s.coldest.lon], {
-      icon: L.divIcon({ className: '', html: `<div class="pin">${idx+1}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }),
-      zIndexOffset: 1000
-    }).bindPopup(
-      `<b>결빙위험 구간 ${idx+1}</b><br>최저 노면온도 ${fmtTemp(s.coldest.roadTemp)} (${fmtHM(s.coldest.ms)})<br>` +
-      `${s.len >= 0.1 ? '약 ' + s.len.toFixed(1) + 'km 연속 · ' : '단일 관측 지점 · '}${fmtHM(s.start.ms)}~${fmtHM(s.end.ms)}`
-    ).addTo(spotLayer);
-    spotMarkers.push(m);
+  addEventListener('keyup', e => { if(e.code === 'Space' || e.code === 'ArrowDown') press(false); });
+
+  // 움직임 줄이기 설정: 정지 화면, 브레이크를 누를 때마다 한 단계씩 감속
+  function staticStep(){
+    speed = Math.max(0, speed - 10);
+    last = 0; step(performance.now());
+  }
+
+  size();
+  for(let i = 0; i < 70; i++) flakes.push({ x: (Math.random() - .5) * 22, y: Math.random() * 6, z: 1.5 + Math.random() * (MAXZ - 1.5), p: Math.random() * 6 });
+  addEventListener('resize', () => { size(); if(!running) step(performance.now()); });
+  // 처음 몇 초 동안 얼음판이 이미 깔려 있도록 미리 돌린다
+  for(let i = 0; i < 120; i++) step(i * 33);
+  last = 0;
+  if(reduce){ step(performance.now()); pauseBtn.hidden = true; $('.hint').textContent = '브레이크를 누를 때마다 속도가 줄어듭니다'; return; }
+  if(paused){ setPaused(true); step(performance.now()); }
+  const vis = new IntersectionObserver(es => setRunning(es[0].isIntersecting && !document.hidden), { threshold: .05 });
+  vis.observe(hero);
+  document.addEventListener('visibilitychange', () => setRunning(!document.hidden && heroInView()));
+})();
+
+/* ---------- 화면에 들어오면 나타나기 ---------- */
+// 장면이 조금이라도(8%) 보이면 나타난다. 관찰 기능이 없는 브라우저에서는 바로 보여준다
+function revealNow(el){ if(el.classList.contains('in')) return; el.classList.add('in'); el.dispatchEvent(new Event('enter')); }
+if('IntersectionObserver' in window){
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if(e.isIntersecting){ revealNow(e.target); io.unobserve(e.target); }
+  }), { threshold: .08 });
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+  // 장면 목록·링크로 건너뛴 경우에도 확실히 보이도록
+  addEventListener('hashchange', () => { const t = document.querySelector(location.hash + ' .reveal'); if(t) revealNow(t); });
+} else document.querySelectorAll('.reveal').forEach(revealNow);
+
+/* ---------- 툴팁 ---------- */
+const tip = $('#tip');
+function showTip(html, x, y){
+  tip.innerHTML = html; tip.classList.add('on');
+  const r = tip.getBoundingClientRect();
+  tip.style.left = Math.min(innerWidth - r.width - 8, Math.max(8, x - r.width/2)) + 'px';
+  tip.style.top = Math.max(8, y - r.height - 14) + 'px';
+}
+const hideTip = () => tip.classList.remove('on');
+
+/* ---------- S2 제동거리 ---------- */
+const BRAKE = [
+  { name: '승용차', dry: 1.5, ice: 10.7 },
+  { name: '버스', dry: 3.6, ice: 17.5 },
+  { name: '화물차', dry: 2.7, ice: 12.4, truck: true }
+];
+const maxB = 18;
+BRAKE.forEach(b => {
+  const row = document.createElement('div');
+  row.className = 'brake-row' + (b.truck ? ' truck' : '');
+  row.innerHTML = `<div class="lbl"><span>${b.truck ? '🚛 ' : ''}${b.name}</span><small>${(b.ice / b.dry).toFixed(1)}배</small></div>
+    <div class="track"><div class="bar ice" data-w="${b.ice / maxB * 100}"><span>빙판 ${b.ice}m</span></div></div>
+    <div class="track" style="height:18px;margin-top:4px;overflow:visible;background:transparent"><div class="bar dry" data-w="${b.dry / maxB * 100}"><span>마른 길 ${b.dry}m</span></div></div>`;
+  $('#brakeChart').appendChild(row);
+});
+$('#brake .reveal').addEventListener('enter', () => {
+  document.querySelectorAll('#brakeChart .bar').forEach((el, i) => setTimeout(() => el.style.width = el.dataset.w + '%', reduce ? 0 : i * 120));
+});
+
+/* ---------- S3 시계 ---------- */
+const H = Object.fromEntries(D.hours.map(h => [h.hour, h]));
+const hoursEl = $('#hours'), axis = $('#haxis');
+for(let h = 0; h < 24; h++){
+  const d = H[h];
+  const col = document.createElement('div');
+  // 하루·15km 미만만 관측된 시간은 흐리게 (표본이 적어 비율이 과장될 수 있음)
+  const thin = d && (d.days < 2 || d.km < 15);
+  col.className = 'hcol' + (d ? '' : ' none') + (thin ? ' thin' : '');
+  col.dataset.h = h;
+  if(d){
+    // 아래가 위험, 그 위에 주의를 쌓는다
+    col.innerHTML = `<div class="seg caution" style="height:${d.cautionPct}%"></div><div class="seg danger" style="height:${d.dangerPct}%"></div>`;
+    if(d.dangerPct + d.cautionPct < 2) col.innerHTML = '<div class="safe"></div>';
+  }
+  col.addEventListener('pointerenter', e => {
+    const r = col.getBoundingClientRect();
+    showTip(d ? `<b>${String(h).padStart(2,'0')}시</b><br><span class="d">위험 ${pct(d.dangerPct)}</span> · <span class="c">주의 ${pct(d.cautionPct)}</span><br>평균 노면 ${T(d.meanRoad)} · ${d.days}일 ${Math.round(d.km)}km 관측${thin ? '<br><i>관측이 적어 참고용</i>' : ''}` :`<b>${String(h).padStart(2,'0')}시</b><br>관측 기록 없음`, r.left + r.width/2, r.top);
   });
-  const latlngs = rows.map(r => [r.lat, r.lon]);
-  if(latlngs.length) map.fitBounds(latlngs, { padding: [30, 30] });
+  col.addEventListener('pointerleave', hideTip);
+  col.addEventListener('click', () => { $('#hourRange').value = h; setHour(h); });
+  hoursEl.appendChild(col);
+  const a = document.createElement('div');
+  a.textContent = h % 3 === 0 ? h : '';
+  axis.appendChild(a);
 }
+const band = document.createElement('div');
+band.className = 'dawnband';
+band.style.left = `calc(${4/24*100}% - 2px)`; band.style.width = `calc(${5/24*100}% + 2px)`;
+band.innerHTML = '<em>새벽 4~8시</em>';
+hoursEl.appendChild(band);
 
-/* ---------- 화면 구성 ---------- */
-let days = [];
-let activeIdx = 0;
-
-function renderDays(){
-  const el = document.getElementById('days');
-  el.innerHTML = days.map((d, i) => {
-    const first = d.rows[0], last = d.rows[d.rows.length-1];
-    return `<button class="day${i === activeIdx ? ' active' : ''}" data-i="${i}">
-      <div>
-        <div class="d">${fmtDate(first.ms)}<span class="tag ${d.period}">${PERIOD_LABEL[d.period]}</span></div>
-        <div class="t">${fmtHM(first.ms)}~${fmtHM(last.ms)} · ${Math.round(d.km)}km</div>
-      </div>
-      <div class="bar" title="결빙위험 ${d.dangerPct.toFixed(0)}% · 결빙주의 ${d.cautionPct.toFixed(0)}%">
-        <i style="width:${d.dangerPct}%;background:var(--danger)"></i><i style="width:${d.cautionPct}%;background:var(--caution)"></i>
-      </div>
-      <div class="pct">${Math.round(d.riskPct)}%</div>
-    </button>`;
-  }).join('');
-}
-
-function renderSpots(){
-  const d = days[activeIdx];
-  document.getElementById('spotTitle').textContent = `${fmtDate(d.rows[0].ms)} 결빙위험 구간`;
-  const el = document.getElementById('spots');
-  if(!d.dangerSpans.length){
-    el.innerHTML = `<li class="empty">이날은 노면 −1℃ 이하 구간이 관측되지 않았습니다.</li>`;
+function setHour(h){
+  const d = H[h];
+  document.querySelectorAll('.hcol').forEach(c => c.classList.toggle('sel', +c.dataset.h === h));
+  $('#roClock').textContent = String(h).padStart(2, '0') + '시';
+  const v = $('#roVerdict');
+  if(!d){
+    v.textContent = '관측 기록이 없는 시간'; v.style.color = 'var(--sub)';
+    $('#roDetail').textContent = h < 4 ? '자정~새벽 3시는 관측하지 않았습니다. 기온이 계속 떨어지는 시간이라 새벽과 같이 조심하는 것이 안전합니다.' : '이 시간대에는 관측 주행이 없었습니다.';
     return;
   }
-  el.innerHTML = d.dangerSpans.slice(0, 5).map((s, i) => `
-    <li class="spot" data-i="${i}">
-      <div class="num">${i+1}</div>
-      <div>
-        <div class="m">${s.len >= 0.1 ? '약 ' + s.len.toFixed(1) + 'km 연속' : '단일 관측 지점'} · 최저 ${fmtTemp(s.coldest.roadTemp)}</div>
-        <div class="s">${fmtHM(s.start.ms)}~${fmtHM(s.end.ms)} 통과</div>
-      </div>
-    </li>`).join('') +
-    (d.dangerSpans.length > 5 ? `<li class="empty">외 ${d.dangerSpans.length - 5}곳 (짧은 구간)</li>` : '');
-}
-
-function selectDay(i){
-  activeIdx = i;
-  const d = days[i];
-  document.getElementById('mapTitle').textContent =
-    `${fmtDate(d.rows[0].ms)} ${PERIOD_LABEL[d.period]} 주행 · ${fmtHM(d.rows[0].ms)}~${fmtHM(d.rows[d.rows.length-1].ms)}`;
-  renderDays();
-  renderSpots();
-  drawDay(d);
-}
-
-// 버튼에는 괄호 속 구간을 뺀 이름(예: 27번국도, 27번국도 2026)만, 같은 이름이 둘 이상이면 관측 시기까지 붙여 구분
-function renderRoadButtons(){
-  const short = g => g.target.replace(/\s*\([^)]*\)/, '').trim() || g.target;
-  const counts = GROUPS.reduce((m, g) => (m[short(g)] = (m[short(g)] || 0) + 1, m), {});
-  document.getElementById('roads').innerHTML = GROUPS.map((g, i) => {
-    const name = /^\d{4}$/.test(short(g)) ? `${short(g)}년` : short(g);
-    const text = counts[short(g)] > 1 ? `${name} · ${g.period}` : name;
-    return `<button data-road="${i}" title="${escapeHtml(g.target)} · ${escapeHtml(g.period)}">${escapeHtml(text)}</button>`;
-  }).join('');
-}
-function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-
-function selectRoad(id){
-  // 관측 자료 이름이 연도(예: 2025)면 "2025년"으로 읽히게
-  const road = { label: /^\d{4}$/.test(GROUPS[id].target) ? `${GROUPS[id].target}년` : GROUPS[id].target, period: GROUPS[id].period };
-  document.querySelectorAll('#roads button').forEach(b => b.classList.toggle('active', b.dataset.road === String(id)));
-  days = daysOf(id).slice();
-  days.sort((a, b) => a.rows[0].ms - b.rows[0].ms);
-
-  document.getElementById('title').textContent = `${road.label} 겨울철 노면결빙 관측 결과`;
-
-  const dawn = days.filter(d => d.period === 'dawn');
-  const other = days.filter(d => d.period !== 'dawn');
-  const allSpans = days.flatMap(d => d.dangerSpans.map(s => ({ s, d })));
-  const longest = allSpans.reduce((m, x) => (!m || x.s.len > m.s.len) ? x : m, null);
-  const coldestDay = days.reduce((m, d) => (!m || d.coldest.roadTemp < m.coldest.roadTemp) ? d : m, null);
-  const totalKm = days.reduce((s, d) => s + d.km, 0);
-
-  // 헤드라인: 새벽 관측일과 그 외 관측일의 결빙주의·위험 비율 대비
-  if(dawn.length){
-    document.getElementById('headBig').innerHTML =
-      `새벽 주행 ${dawn.length}회, 관측 지점의 <em>${rangePct(dawn)}</em>가 결빙주의·위험 기준에 해당했습니다`;
-    document.getElementById('headSmall').textContent = other.length
-      ? `저녁·낮 주행 ${other.length}회는 ${rangePct(other)} · 노면온도 1℃ 이하 기준, ${month(road)} 실제 주행 관측`
-      : `노면온도 1℃ 이하 기준 · ${month(road)} 실제 주행 관측`;
-  } else {
-    document.getElementById('headBig').textContent = `관측 지점의 ${rangePct(days)}가 결빙주의·위험 기준에 해당했습니다`;
-    document.getElementById('headSmall').textContent = `노면온도 1℃ 이하 기준 · ${month(road)} 실제 주행 관측`;
+  const k10 = Math.round(d.dangerPct / 10);
+  if(d.days < 2 || d.km < 15){
+    v.textContent = '관측이 적어 판단하기 어렵습니다'; v.style.color = 'var(--sub)';
+    $('#roDetail').innerHTML = `${d.days}일, ${Math.round(d.km)}km만 관측했습니다. 평균 노면 ${T(d.meanRoad)}. 밤이 깊을수록 노면은 계속 식습니다.`;
+    return;
   }
-
-  const dawnMax = dawn.length ? dawn.reduce((m, d) => d.riskPct > m.riskPct ? d : m) : null;
-  document.getElementById('kDawn').innerHTML = dawnMax ? `${Math.round(dawnMax.riskPct)}<small>%</small>` : '-';
-  document.getElementById('kDawnNote').textContent = dawnMax
-    ? `${fmtDate(dawnMax.rows[0].ms)} ${fmtHM(dawnMax.rows[0].ms)}~${fmtHM(dawnMax.rows[dawnMax.rows.length-1].ms)} 관측 지점 기준`
-    : '새벽 관측 없음';
-  document.getElementById('kLong').innerHTML = longest ? `${longest.s.len.toFixed(1)}<small>km</small>` : '-';
-  document.getElementById('kLongNote').textContent = longest
-    ? `${fmtDate(longest.d.rows[0].ms)} ${fmtHM(longest.s.start.ms)}~${fmtHM(longest.s.end.ms)} 노면 −1℃ 이하 연속`
-    : '노면 −1℃ 이하 연속 구간 없음';
-  document.getElementById('kMin').textContent = fmtTemp(coldestDay.coldest.roadTemp);
-  document.getElementById('kMinNote').textContent = `${fmtDate(coldestDay.coldest.ms)} ${fmtHM(coldestDay.coldest.ms)} 관측`;
-  document.getElementById('kRuns').innerHTML = `${days.length}<small>회</small>`;
-  document.getElementById('kRunsNote').textContent =
-    `총 ${Math.round(totalKm).toLocaleString()}km · 새벽 ${dawn.length}회, 저녁·낮 ${other.length}회`;
-
-  renderYears(id);
-
-  // 처음엔 결빙 비율이 가장 높았던 날을 지도에 표시
-  const worst = days.reduce((m, d, i) => d.riskPct > days[m].riskPct ? i : m, 0);
-  selectDay(worst);
+  if(d.dangerPct >= 40){ v.textContent = `10km 중 ${k10}km가 얼어 있었습니다`; v.style.color = 'var(--danger)'; }
+  else if(d.dangerPct + d.cautionPct >= 20){ v.textContent = '얼기 직전의 노면이 많았습니다'; v.style.color = 'var(--caution)'; }
+  else { v.textContent = '대체로 얼지 않았습니다'; v.style.color = 'var(--safe)'; }
+  $('#roDetail').innerHTML = `결빙 위험 <b class="d">${pct(d.dangerPct)}</b> · 주의 <b class="c">${pct(d.cautionPct)}</b> · 평균 노면 ${T(d.meanRoad)} <span style="color:var(--muted)">(${d.days}일, ${Math.round(d.km)}km 관측)</span>`;
 }
-function month(road){ return road.period; }
+$('#hourRange').addEventListener('input', e => setHour(+e.target.value));
+setHour(5);
 
-// 연도(관측 자료)별 집계 - 그해 모든 주행의 관측 지점을 합쳐 평균·비율을 낸다
-const groupDaysCache = new Map();
-function daysOf(i){
-  if(!groupDaysCache.has(i)) groupDaysCache.set(i, GROUPS[i].files.map(summarizeDay).filter(d => d.rows.length));
-  return groupDaysCache.get(i);
+/* ---------- S4·S5 비교 ---------- */
+const byKey = {};
+D.perDrive.forEach(d => { (byKey[d.date] = byKey[d.date] || []).push(d); });
+function pairHTML(title, sub, a, b, aLabel, bLabel){
+  return `<div class="pair"><h3>${title}<small>${sub}</small></h3>
+    <div class="pbar"><span class="t">${aLabel}</span><div class="track"><div class="fill" data-w="${a.dangerPct}"></div></div><span class="v d num">${pct(a.dangerPct)}</span></div>
+    <div class="pbar after"><span class="t">${bLabel}</span><div class="track"><div class="fill" data-w="${b.dangerPct}"></div></div><span class="v num">${pct(b.dangerPct)}</span></div></div>`;
 }
-function summarizeGroup(i){
-  const ds = daysOf(i);
-  const rows = ds.flatMap(d => d.rows);
-  const dawnRows = ds.filter(d => d.period === 'dawn').flatMap(d => d.rows);
-  const air = rows.map(r => r.airTemp).filter(isFinite);
-  const share = (list, test) => list.length ? list.filter(test).length / list.length * 100 : NaN;
-  return {
-    runs: ds.length, dawnRuns: ds.filter(d => d.period === 'dawn').length,
-    avgRoad: rows.length ? rows.reduce((s, r) => s + r.roadTemp, 0) / rows.length : NaN,
-    avgAir: air.length ? air.reduce((s, v) => s + v, 0) / air.length : NaN,
-    minRoad: rows.length ? Math.min(...rows.map(r => r.roadTemp)) : NaN,
-    dangerPct: share(rows, r => r.sev === 2), cautionPct: share(rows, r => r.sev === 1),
-    riskPct: share(rows, r => r.sev > 0), dawnRiskPct: share(dawnRows, r => r.sev > 0)
-  };
+const fd = s => { const [y, m, d] = s.split('-'); return `${y}년 ${+m}월 ${+d}일`; };
+['2023-02-21', '2023-01-11', '2023-02-03'].forEach(date => {
+  const [a, b] = byKey[date] || [];
+  if(!a || !b) return;
+  $('#samePairs').insertAdjacentHTML('beforeend', pairHTML(fd(date), `최저 노면 ${T(Math.min(a.minRoad, b.minRoad))}`, a, b, `해 뜨기 전<br><small>${a.start}~</small>`, `해 뜬 후<br><small>${b.start}~</small>`));
+});
+[['2025-01-14', '2025-01-15'], ['2025-01-22', '2025-01-23'], ['2025-02-17', '2025-02-18']].forEach(([e, m]) => {
+  const a = (byKey[e] || [])[0], b = (byKey[m] || [])[0];
+  if(!a || !b) return;
+  $('#nightPairs').insertAdjacentHTML('beforeend', pairHTML(`${fd(e).slice(6)} 저녁 → 다음 날 새벽`, `${Math.round(b.km)}km 주행`, b, a, `다음 날 새벽<br><small>${b.start}~</small>`, `전날 저녁<br><small>${a.start}~</small>`));
+});
+document.querySelectorAll('#pairs .reveal, #night .reveal').forEach(sec => sec.addEventListener('enter', () => {
+  sec.querySelectorAll('.fill').forEach((f, i) => setTimeout(() => f.style.width = Math.max(1, f.dataset.w) + '%', reduce ? 0 : i * 90));
+}));
+
+/* ---------- S6 계기판: 새벽에 기온은 영상인데 노면은 결빙 위험이었던 실제 기록 ---------- */
+// 새벽(4~9시) 기록 중 기온이 가장 높았던 사례 — 낮의 지하차도 같은 특이값은 제외
+let best = null;
+D.tracks.forEach(t => t.pts.forEach(p => {
+  const [lat, lon, road, air, hm] = p;
+  const h = +hm.slice(0, 2);
+  if(h < 4 || h > 9 || air == null || air <= 0 || road > D.criteria.danger) return;
+  if(!best || air > best.air || (air === best.air && road < best.road)) best = { road, air, hm, date: t.date };
+}));
+if(best){
+  $('#gAir').textContent = T(best.air);
+  $('#gRoad').textContent = T(best.road);
+  $('#hiddenNote').innerHTML = `실제 관측 기록: <b>${fd(best.date)} ${best.hm}</b>. 새벽 관측 구간 전체로 보면 기온은 영상인데 노면은 0℃ 이하였던 길이 <b class="d">${D.dawn.hiddenPct}%</b>였고, 2023년 1월 11일 새벽 주행에서는 <b class="d">${D.perDrive[0].hiddenPct}%</b>에 달했습니다.`;
 }
-function renderYears(activeId){
-  const label = g => /^\d{4}$/.test(g.target) ? `${g.target}년` : `${g.target} · ${g.period}`;
-  const t = v => isFinite(v) ? fmtTemp(v) : '-';
-  const pctText = v => isFinite(v) ? `${Math.round(v)}%` : '-';
-  document.getElementById('years').innerHTML = `
-    <thead><tr><th>연도</th><th class="opt">주행</th><th>평균 노면</th><th>평균 기온</th><th class="opt">최저 노면</th><th><span class="opt">결빙</span>주의·위험</th><th>새벽<span class="opt"> 주행</span> 시</th></tr></thead>
-    <tbody>${GROUPS.map((g, i) => {
-      const y = summarizeGroup(i);
-      return `<tr data-i="${i}" class="${i === activeId ? 'on' : ''}">
-        <th>${escapeHtml(label(g))}</th>
-        <td class="opt">${y.runs}회 (새벽 ${y.dawnRuns})</td>
-        <td>${t(y.avgRoad)}</td><td>${t(y.avgAir)}</td><td class="opt">${t(y.minRoad)}</td>
-        <td><div class="risk"><div class="bar" title="결빙위험 ${Math.round(y.dangerPct)}% · 결빙주의 ${Math.round(y.cautionPct)}%"><i style="width:${y.dangerPct}%;background:var(--danger)"></i><i style="width:${y.cautionPct}%;background:var(--caution)"></i></div><b>${pctText(y.riskPct)}</b></div></td>
-        <td class="${y.dawnRiskPct >= 50 ? 'hot' : ''}"><b>${pctText(y.dawnRiskPct)}</b></td>
-      </tr>`;
-    }).join('')}</tbody>`;
+
+/* ---------- S7 지도 ---------- */
+const map = L.map('map', { zoomControl: true, attributionControl: true, gestureHandling: true, preferCanvas: true });
+// OSM 기본 타일을 CSS 필터로 어둡게 (키가 필요 없는 타일)
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 18, attribution: '© OpenStreetMap contributors', className: 'dark-tiles'
+}).addTo(map);
+const trackLayer = L.layerGroup().addTo(map);
+const hotLayer = L.layerGroup().addTo(map);
+const hourOfPt = p => +p[4].slice(0, 2);
+
+function drawTracks(dawnOnly){
+  trackLayer.clearLayers();
+  // 안전 → 주의 → 위험 순서로 그려 위험 구간이 위에 오게 한다
+  const runs = { safe: [], caution: [], danger: [] };
+  D.tracks.forEach(t => {
+    let run = null, prev = null;
+    t.pts.forEach(p => {
+      const h = hourOfPt(p);
+      const keep = !dawnOnly || (h >= 4 && h <= 8);
+      const sev = p[2] <= D.criteria.danger ? 'danger' : p[2] <= D.criteria.caution ? 'caution' : 'safe';
+      if(!keep || p[5]){ run = null; prev = keep ? p : null; return; }
+      if(!run || run.sev !== sev){
+        run = { sev, pts: prev ? [[prev[0], prev[1]]] : [], date: t.date };
+        runs[sev].push(run);
+      }
+      run.pts.push([p[0], p[1]]);
+      prev = p;
+    });
+  });
+  const style = { safe: ['#2dd4bf', 3, .55], caution: ['#f5a524', 4, .9], danger: ['#f2555a', 5, 1] };
+  ['safe', 'caution', 'danger'].forEach(s => runs[s].forEach(r => {
+    if(r.pts.length < 2) return;
+    L.polyline(r.pts, { color: style[s][0], weight: style[s][1], opacity: style[s][2], lineCap: 'round' }).addTo(trackLayer);
+  }));
 }
-document.getElementById('years').addEventListener('click', e => {
-  const tr = e.target.closest('tr[data-i]');
-  if(tr) selectRoad(Number(tr.dataset.i));
+D.hotspots.forEach(h => {
+  const m = L.circleMarker([h.lat, h.lon], { radius: 4 + h.dangerDays, color: '#ffffff', weight: 2, fillColor: '#f2555a', fillOpacity: .85 });
+  m.bindPopup(`<b>${h.label}</b><br>관측한 ${h.visits}일 중 <b style="color:#f2555a">${h.dangerDays}일 결빙 위험</b><br>최저 노면 ${T(h.minRoad)} · ${h.years.join('·')}년${h.years.length > 1 ? ' <b>(해마다 반복)</b>' : ''}`);
+  m.addTo(hotLayer);
 });
 
-document.getElementById('roads').addEventListener('click', e => {
-  const b = e.target.closest('button');
-  if(b) selectRoad(Number(b.dataset.road));
-});
-document.getElementById('days').addEventListener('click', e => {
-  const b = e.target.closest('.day');
-  if(!b) return;
-  selectDay(Number(b.dataset.i));
-  revealMap();
-});
-document.getElementById('spots').addEventListener('click', e => {
-  const li = e.target.closest('.spot');
-  if(!li) return;
-  const s = days[activeIdx].dangerSpans[Number(li.dataset.i)];
-  const pts = s.pts.map(p => [p.lat, p.lon]);
-  if(pts.length > 1) map.fitBounds(pts, { padding: [60, 60], maxZoom: 14 });
-  else map.setView(pts[0], 14);
-  spotMarkers[Number(li.dataset.i)].openPopup();
-  revealMap();
+const ALL = { id: 'all', name: '전체 보기' };
+const chips = $('#chips');
+[...D.corridors, ALL].forEach(c => {
+  const b = document.createElement('button');
+  b.className = 'chip'; b.type = 'button'; b.textContent = c.name; b.dataset.id = c.id;
+  b.setAttribute('aria-pressed', 'false');
+  b.addEventListener('click', () => selectCorridor(c.id, true));
+  chips.appendChild(b);
 });
 
-renderRoadButtons();
-if(GROUPS.length) selectRoad(0);
+/* 방면별 언론 보도 — 확인된 기사만 넣는다. 그 방면을 직접 다룬 기사가 없으면 전국 통계로 대신하고 그렇다고 밝힌다 */
+const PRESS = {
+  west: [
+    { outlet: '뉴스핌', date: '2025.02.07', title: '무안광주고속도로 8중 추돌…블랙아이스 추정',
+      text: '북무안톨게이트 하행선 보평터널 인근에서 차량이 결빙 노면에 미끄러지며 8중 추돌. 12명이 다쳐 병원으로 옮겨졌고 1시간 30분 넘게 정체됐습니다.',
+      url: 'https://www.newspim.com/news/view/20250207000755' },
+    { outlet: '아시아경제', date: '2024.01.24', title: '광주·전남 대설주의보 사흘째, 빙판길 사고 잇따라 (영문판 제목 번역)',
+      text: '무안 17cm·나주 15cm 눈이 쌓인 가운데 오전 6시 45분 나주 왕곡면에서 버스와 승용차가 충돌했습니다.',
+      url: 'https://www.asiae.co.kr/en/article/2024012411021675049' }
+  ],
+  gwangju: [
+    { outlet: '아시아경제', date: '2024.01.24', title: '광주·전남 대설주의보 사흘째, 빙판길 사고 잇따라 (영문판 제목 번역)',
+      text: '광주 광산구에 26cm가 쌓인 가운데 화순읍에서 차량이 신호등을 들이받는 등 차량 사고와 보행자 낙상이 이어졌습니다.',
+      url: 'https://www.asiae.co.kr/en/article/2024012411021675049' }
+  ],
+  north: [
+    { outlet: '아시아경제', date: '2024.01.24', title: '광주·전남 대설주의보 사흘째, 빙판길 사고 잇따라 (영문판 제목 번역)',
+      text: '장성에 21.6cm, 함평 월야에 18cm의 눈이 쌓인 대설 기간에 광주·전남 곳곳에서 빙판길 사고가 이어졌습니다.',
+      url: 'https://www.asiae.co.kr/en/article/2024012411021675049' }
+  ],
+  east: []
+};
+const PRESS_NATIONAL = [
+  { outlet: '데일리한국', date: '2022.12.08', title: '도로교통공단, 결빙 교통사고 치사율 전체 대비 1.5배',
+    text: '결빙 사고는 일반국도·지방도에서 차지하는 비중이 평소의 거의 두 배입니다. 새벽 4~6시 치사율이 가장 높습니다.',
+    url: 'https://daily.hankooki.com/news/articleView.html?idxno=902107' },
+  { outlet: '경북일보', date: '2026.01.19', title: '블랙 아이스 사고 치사율, 평소보다 1.6배 높아',
+    text: '한국교통안전공단 실험에서 화물차는 빙판길에서 마른 길보다 4.6배 더 미끄러졌습니다.',
+    url: 'https://www.kyongbuk.co.kr/news/articleView.html?idxno=4062141' }
+];
+const pressItem = p => `<div class="pp-item"><div class="outlet"><span class="badge">${p.outlet}</span><span>${p.date}</span></div>
+  <strong>${p.title}</strong><p>${p.text}</p><a href="${p.url}" target="_blank" rel="noopener">기사 원문 보기 ↗</a></div>`;
+function openPress(c){
+  const pop = $('#pressPop');
+  const k10 = Math.round(c.dawnDangerPct / 10);
+  $('#ppTitle').textContent = c.name;
+  $('#ppObs').innerHTML = `관측차량이 새벽에 이 방면을 달렸을 때 <b>10km 중 ${k10}km가 얼어 있었습니다</b>`
+    + (c.dawnCautionPct >= 20 ? ` (얼기 직전 노면 ${pct(c.dawnCautionPct)} 별도)` : '') + `. 가장 차가운 노면 <b>${T(c.minRoad)}</b>.`;
+  const items = PRESS[c.id] || [];
+  $('#ppPress').innerHTML = items.length
+    ? items.map(pressItem).join('')
+    : `<p class="pp-none">이 방면 사고를 직접 다룬 기사는 아직 찾지 못했습니다. 아래는 전국 통계입니다.</p>` + PRESS_NATIONAL.map(pressItem).join('');
+  pop.hidden = false;
+  pop.scrollTop = 0;
+}
+const closePress = () => { $('#pressPop').hidden = true; };
+$('#ppClose').addEventListener('click', closePress);
+addEventListener('keydown', e => { if(e.key === 'Escape') closePress(); });
+
+function selectCorridor(id, fromUser){
+  closePress();
+  chips.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
+  try { localStorage.setItem('driver-corridor', id); } catch(e) {}
+  const c = D.corridors.find(x => x.id === id);
+  if(!c){
+    const all = D.corridors.map(x => x.bounds).flat();
+    map.fitBounds(L.latLngBounds(all), { padding: [20, 20] });
+    $('#cstats').innerHTML = `
+      <div><b class="d num">${pct(D.dawn.dangerPct)}</b><small>새벽 4~8시 결빙 위험</small></div>
+      <div><b class="num">${D.hotspots.length}곳</b><small>반복 결빙 지점</small></div>
+      <div><b class="d num">${T(D.overall.minRoad)}</b><small>최저 노면온도</small></div>`;
+    $('#cnote').textContent = '관측차량이 3년간 달린 전체 경로입니다. 방면을 눌러 내 길을 확인하세요.';
+    return;
+  }
+  map.fitBounds(L.latLngBounds(c.bounds), { padding: [20, 20] });
+  $('#cstats').innerHTML = `
+    <div><b class="d num">${pct(c.dawnDangerPct)}</b><small>새벽 결빙 위험<br>(주의 ${pct(c.dawnCautionPct)} 별도)</small></div>
+    <div><b class="d num">${T(c.minRoad)}</b><small>가장 차가웠던 노면</small></div>
+    <div><b class="num">${c.hotspots}곳</b><small>반복 결빙 지점</small></div>`;
+  const mt = c.minAt ? `${fd(c.minAt.time.slice(0, 10))} ${c.minAt.time.slice(11, 16)}, ${c.minAt.label}` : '';
+  $('#cnote').innerHTML = `<b>${c.name}</b> — ${c.desc}. 새벽에 ${c.dawnDays}일(${Math.round(c.dawnKm)}km) 달려 잰 결과입니다. 가장 차가웠던 곳: ${mt}.`
+    + (c.dawnDays < 4 ? ' <span style="color:var(--muted)">관측 일수가 적어 참고용입니다.</span>' : '')
+    + '<br><button class="pp-reopen" type="button" id="ppReopen">📰 이 방면 언론 보도 보기</button>';
+  $('#ppReopen').addEventListener('click', () => { openPress(c); $('#map').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' }); });
+  if(fromUser) setTimeout(() => openPress(c), 350);   // 지도가 이동한 뒤 팝업
+}
+$('#dawnOnly').addEventListener('change', e => drawTracks(e.target.checked));
+drawTracks(true);
+let saved = 'all';
+try { saved = localStorage.getItem('driver-corridor') || 'all'; } catch(e) {}
+selectCorridor([...D.corridors.map(c => c.id), 'all'].includes(saved) ? saved : 'all');
+// 처음 보이는 순간 지도 크기 다시 계산
+$('#route .reveal').addEventListener('enter', () => setTimeout(() => map.invalidateSize(), 400));
+
+/* ---------- S10 표 ---------- */
+$('#yearTable tbody').innerHTML = D.years.map(y => `<tr><td>${y.year}년</td><td>${y.drives}회 · ${y.days}일</td><td>${Math.round(y.km).toLocaleString()}km</td><td>${y.dangerPct}%</td><td>${T(y.minRoad)}</td></tr>`).join('');
+
+/* ---------- 공유 ---------- */
+document.querySelectorAll('[data-share]').forEach(b => b.addEventListener('click', async () => {
+  const data = { title: '새벽의 길은 실력으로 못 이깁니다', text: `관측차량 3년 실측: 새벽 4~8시, 달린 길 10km 중 ${dawnKm10}km가 결빙 위험이었습니다. 내 방면도 확인해 보세요.`, url: location.href.split('#')[0] };
+  try {
+    if(navigator.share){ await navigator.share(data); return; }
+    await navigator.clipboard.writeText(`${data.text}\n${data.url}`);
+    const old = b.textContent;
+    b.textContent = '링크를 복사했습니다';
+    setTimeout(() => b.textContent = old, 2000);
+  } catch(e) {}
+}));
 </script>
 </body>
 </html>
