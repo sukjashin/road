@@ -43,6 +43,9 @@ a{color:var(--ice)}
 /* ③ 지도 */
 #map{position:fixed;inset:calc(var(--top) + env(safe-area-inset-top)) 0 0 0;background:#0d1729}
 .dark-tiles{filter:invert(1) hue-rotate(195deg) brightness(.82) contrast(.9) saturate(.35)}
+#map.vector-base{background:#0a1a2e}
+.base-label{color:#8ea0bb;font-size:12px;font-weight:700;white-space:nowrap;text-shadow:0 0 3px #0b1220,0 0 3px #0b1220;transform:translate(-50%,-50%);pointer-events:none}
+.base-label.big{color:#cfd9e8;font-size:14px;font-weight:800}
 
 /* ② 레이어 버튼 */
 .layers{position:fixed;z-index:1050;top:calc(var(--top) + env(safe-area-inset-top) + 10px);left:10px;right:64px;
@@ -79,6 +82,7 @@ a{color:var(--ice)}
 .aws-tag b.plus{background:#f8fafc;color:#0b1220}
 .aws-tag b em{font-style:normal;font-weight:700;font-size:11px;margin-left:4px;color:var(--caution)}
 .aws-tag b.plus em{color:#b45309}
+.z-low .aws-tag em{display:none}   /* 멀리서 볼 땐 기온만 */
 .aws-tag i{width:8px;height:8px;margin-top:2px;border-radius:50%;background:#fff;border:2px solid #0b1220}
 .cctv-ico{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#0b1220;border:2px solid var(--ice);font-size:15px;box-shadow:0 2px 6px rgba(0,0,0,.5)}
 
@@ -183,6 +187,7 @@ a{color:var(--ice)}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="driver-data.js"></script>
+<script src="basemap.js"></script>
 <script src="road-map-config.js"></script>
 <script>
 const D = DRIVER_DATA;
@@ -192,6 +197,7 @@ const T = t => (t < 0 ? '−' : t > 0 ? '+' : '') + Math.abs(t).toFixed(1) + '�
 const pct = v => Math.round(v) + '%';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DEMO = new URLSearchParams(location.search).has('demo');
+const SAMPLE = DEMO || !!CFG.sampleNotice;   // 예시 자료 표시
 
 function toast(msg, ms = 3500){
   const el = $('#toast'); el.textContent = msg; el.hidden = false;
@@ -208,9 +214,43 @@ const map = L.map('map', {
   boxZoom: true, keyboard: true, inertia: true, tap: true
 });
 L.control.zoom({ position: 'topright', zoomInTitle: '확대', zoomOutTitle: '축소' }).addTo(map);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 18, attribution: '© OpenStreetMap contributors', className: 'dark-tiles'
-}).addTo(map);
+/* 지도 배경: 인터넷 지도(OSM)를 쓰고, 못 받으면(인터넷 끊김·미리보기 창) 내장 배경(basemap.js)으로 바꾼다 */
+let vectorOn = false;
+function useVectorBase(){
+  if(vectorOn || typeof BASEMAP === 'undefined') return;
+  vectorOn = true;
+  if(tiles) map.removeLayer(tiles);
+  map.getContainer().classList.add('vector-base');
+  map.whenReady(drawVectorBase);   // 지도 위치가 정해진 뒤 그린다
+}
+function drawVectorBase(){
+  map.createPane('base').style.zIndex = 150;
+  map.createPane('baseLabel').style.zIndex = 350;
+  const toGeo = BASEMAP.areas.map(a => ({ type: 'Feature', properties: { h: a.h, n: a.n }, geometry: { type: 'MultiPolygon', coordinates: a.g } }));
+  L.geoJSON(toGeo, { pane: 'base', interactive: false,
+    style: f => ({ color: f.properties.h ? '#3a4d6e' : '#263652', weight: 1, fillColor: f.properties.h ? '#16233a' : '#111c2f', fillOpacity: 1 }) }).addTo(map);
+  BASEMAP.roads.forEach(([major, pts]) => L.polyline(pts, { pane: 'base', interactive: false, color: major ? '#5b6f92' : '#41536f', weight: major ? 2 : 1.2, opacity: .9 }).addTo(map));
+  const labels = L.layerGroup().addTo(map);
+  const drawLabels = () => {
+    labels.clearLayers(); const z = map.getZoom();
+    BASEMAP.labels.forEach(([n, lat, lon]) => {
+      const big = n === '광주' || /시$/.test(n);
+      if(z < 9 && !big) return;
+      L.marker([lat, lon], { pane: 'baseLabel', interactive: false, keyboard: false,
+        icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="base-label${big ? ' big' : ''}">${n.replace(/(군|시)$/, '')}</div>` }) }).addTo(labels);
+    });
+  };
+  map.on('zoomend', drawLabels); drawLabels();
+  map.attributionControl.addAttribution('배경: 통계청 · Natural Earth');
+}
+let tiles = null, tileErr = 0;
+if(CFG.basemap === 'vector') useVectorBase();
+else {
+  tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18, attribution: '© OpenStreetMap contributors', className: 'dark-tiles'
+  }).addTo(map);
+  tiles.on('tileerror', () => { if(++tileErr >= 4) useVectorBase(); });
+}
 
 // 두 손가락 한 번 톡 → 축소 (Leaflet 기본에 없는 동작)
 (function twoFingerTap(){
@@ -242,6 +282,9 @@ new Locate().addTo(map);
 let me = null;
 map.on('locationfound', e => { if(me) me.remove(); me = L.circleMarker(e.latlng, { radius: 8, color: '#fff', weight: 3, fillColor: '#3b82f6', fillOpacity: 1 }).addTo(map).bindPopup('내 위치'); });
 map.on('locationerror', () => toast('위치를 확인할 수 없습니다. 위치 권한을 확인해 주세요.'));
+
+const zClass = () => map.getContainer().classList.toggle('z-low', map.getZoom() < 9);
+map.on('zoomend', zClass);
 
 /* ---------- 결빙 관측 구간 (장면 1) ---------- */
 const iceLayer = L.layerGroup().addTo(map);
@@ -326,6 +369,7 @@ function select(id){
   try { localStorage.setItem('roadmap-dest', id); } catch(e) {}
 }
 map.fitBounds(allBounds, { padding: [24, 24] });
+zClass();
 try { const s = localStorage.getItem('roadmap-dest'); if(s && s !== 'all' && D.corridors.some(c => c.id === s)) select(s); } catch(e) {}
 
 /* 휴대폰 아래 시트: 눌러서 / 끌어서 펼치기 */
@@ -365,6 +409,59 @@ function demoCctv(){
   return [['광주 서창교차로', 35.135, 126.838, '국도 1호선'], ['장성 진원', 35.27, 126.82, '국도 24호선'], ['화순 너릿재', 35.08, 126.95, '국도 22호선']]
     .map(([name, lat, lon, road], i) => ({ id: 'c' + i, name, lat, lon, road, url: '' }));
 }
+/* AWS 자료 읽기 — JSON 또는 표(CSV·공백 구분) 모두 받는다.
+   한 지점에 여러 시각 줄이 있으면 마지막 줄을 현재값, 최근 3시간을 그래프로 쓴다. */
+const AWS_COLS = {
+  id: ['stn', 'stn_id', '지점', '지점번호'],
+  name: ['name', 'stn_ko', 'stn_nm', '지점명'],
+  lat: ['lat', '위도'],
+  lon: ['lon', '경도'],
+  time: ['tm', 'yymmddhhmi', 'yyyymmddhhmi', 'time', '시각', '일시', '관측시각'],
+  temp: ['ta', 'temp', '기온', '기온(℃)', '기온(°c)'],
+  vis: ['vis', 'visibility', '시정', '시정(m)']
+};
+const toNum = v => { if(v == null || v === '') return null; const n = +v; return isNaN(n) || n <= -99 ? null : n; };   // -99 등은 결측
+function toTime(v){
+  v = String(v || '').trim();
+  const m = v.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$/);
+  if(m) return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00`;
+  return v.replace(' ', 'T');
+}
+function parseAws(text, stations = []){
+  text = text.replace(/^\uFEFF/, '').trim();
+  if(text[0] === '[' || text[0] === '{'){ const j = JSON.parse(text); return Array.isArray(j) ? j : j.stations || []; }
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const split = l => (l.includes(',') ? l.split(',') : l.split(/\s+/)).map(x => x.trim());
+  const known = Object.values(AWS_COLS).flat();
+  const hi = lines.findIndex(l => split(l.replace(/^#\s*/, '')).some(h => known.includes(h.toLowerCase())));
+  if(hi < 0) throw new Error('머리글 없음');
+  const head = split(lines[hi].replace(/^#\s*/, '')).map(h => h.toLowerCase());
+  const col = {}; Object.entries(AWS_COLS).forEach(([k, names]) => { col[k] = head.findIndex(h => names.includes(h)); });
+  if(col.temp < 0 && col.vis < 0) throw new Error('기온·시정 열 없음');
+  const pos = new Map(stations.map(s => [String(s.id), s]));
+  const groups = new Map();
+  lines.slice(hi + 1).filter(l => !l.startsWith('#')).forEach(l => {
+    const c = split(l), g = k => col[k] >= 0 ? c[col[k]] : '';
+    const id = g('id') || g('name'); if(!id) return;
+    if(!groups.has(id)) groups.set(id, { id, name: g('name') || pos.get(id)?.name || id, lat: toNum(g('lat')), lon: toNum(g('lon')), rows: [] });
+    groups.get(id).rows.push({ time: toTime(g('time')), t: toNum(g('temp')), v: toNum(g('vis')) });
+  });
+  const out = [];
+  groups.forEach(st => {
+    const p = pos.get(String(st.id));
+    const lat = st.lat ?? p?.lat, lon = st.lon ?? p?.lon;
+    if(lat == null || lon == null) return;
+    st.rows.sort((a, b) => a.time < b.time ? -1 : 1);
+    const last = st.rows[st.rows.length - 1];
+    const end = new Date(last.time).getTime();
+    let hist = st.rows.filter(r => !(end - new Date(r.time).getTime() > 3 * 3600e3));
+    if(hist.length > 36){ const step = hist.length / 36; hist = Array.from({ length: 36 }, (_, i) => hist[Math.floor(i * step)]); }
+    const hasVis = p?.hasVis ?? st.rows.some(r => r.v != null);
+    out.push({ id: st.id, name: st.name, lat, lon, time: last.time, temp: last.t, vis: last.v, hasVis,
+      hist: hist.length > 1 ? hist.map(r => ({ t: r.t, v: r.v })) : null });
+  });
+  return out.filter(s => s.temp != null || s.vis != null);
+}
 async function getJSON(url){
   const r = await fetch(url, { cache: 'no-store' });
   if(!r.ok) throw new Error(r.status);
@@ -383,10 +480,10 @@ function spark(hist){
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 3시간 기온(파랑)·시정(주황) 변화">${line(hist.map(h => h.t), '#7dd3fc')}${line(hist.map(h => h.v), '#f5a524')}</svg>`;
 }
 const visTxt = m => m == null ? '—' : m >= 1000 ? (m / 1000).toFixed(1) + 'km' : Math.round(m) + 'm';
-const hm = iso => { const d = new Date(iso); return isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const hm = iso => { const d = new Date(String(iso).replace(' ', 'T')); return isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 function awsPopup(s){
-  return `<div class="card-pop"><div class="k">AWS 관측${DEMO ? '<span class="demo-flag">예시 자료</span>' : ''}</div><h3>${esc(s.name)}</h3>
-    <div class="two"><div><span class="k">기온</span><b style="color:${s.temp <= 0 ? '#7dd3fc' : '#eef3fa'}">${T(s.temp)}</b></div>
+  return `<div class="card-pop"><div class="k">AWS 관측${SAMPLE ? '<span class="demo-flag">예시 자료</span>' : ''}</div><h3>${esc(s.name)}</h3>
+    <div class="two"><div><span class="k">기온</span><b style="color:${s.temp != null && s.temp <= 0 ? '#7dd3fc' : '#eef3fa'}">${s.temp == null ? '—' : T(s.temp)}</b></div>
     <div><span class="k">시정</span><b style="color:${s.vis != null && s.vis < 1000 ? '#f5a524' : '#eef3fa'}">${s.hasVis ? visTxt(s.vis) : '시정계 없음'}</b></div></div>
     ${s.vis != null && s.vis < 1000 ? '<p class="warn">시정 1km 미만 · 안개 주의</p>' : ''}
     ${s.hist ? spark(s.hist) : ''}
@@ -395,14 +492,19 @@ function awsPopup(s){
 function drawAws(){
   awsLayer.clearLayers();
   awsData.forEach(s => {
-    const html = `<div class="aws-tag"><b class="${s.temp <= 0 ? 'minus' : 'plus'} num">${T(s.temp)}${s.hasVis && s.vis != null ? `<em>${visTxt(s.vis)}</em>` : ''}</b><i></i></div>`;
+    const html = `<div class="aws-tag"><b class="${s.temp != null && s.temp <= 0 ? 'minus' : 'plus'} num">${s.temp == null ? '—' : T(s.temp)}${s.hasVis && s.vis != null ? `<em>${visTxt(s.vis)}</em>` : ''}</b><i></i></div>`;
     L.marker([s.lat, s.lon], { icon: L.divIcon({ html, className: '', iconSize: [0, 0] }), title: `${s.name} AWS` })
       .bindPopup(() => awsPopup(s), { maxWidth: 290 }).addTo(awsLayer);
   });
 }
 async function loadAws(){
   try {
-    awsData = DEMO ? demoAws() : await getJSON(CFG.awsUrl);
+    if(DEMO && !CFG.awsUrl) awsData = demoAws();
+    else {
+      const r = await fetch(CFG.awsUrl, { cache: 'no-store' });
+      if(!r.ok) throw new Error(r.status);
+      awsData = parseAws(await r.text(), CFG.awsStations || []);
+    }
     drawAws(); stamp();
   } catch(e){ toast('기온·시정 자료를 받지 못했습니다. 잠시 후 다시 시도합니다.'); }
 }
@@ -451,7 +553,7 @@ map.on('moveend', () => { if(map.hasLayer(cctvLayer) && !DEMO){ clearTimeout(cct
 /* ② 레이어 켜기/끄기 */
 document.querySelectorAll('.layer').forEach(b => {
   const key = b.dataset.layer;
-  const ready = key === 'ice' || DEMO || (key === 'aws' ? CFG.awsUrl : CFG.cctvUrl);
+  const ready = key === 'ice' || DEMO || !!(key === 'aws' ? CFG.awsUrl : CFG.cctvUrl);
   if(!ready) b.insertAdjacentHTML('beforeend', '<small>준비 중</small>');
   b.addEventListener('click', () => {
     if(!ready){ toast(key === 'aws' ? '기온·시정은 기상청 인증키 신청 후 연결됩니다.' : 'CCTV는 국가교통정보센터 인증키 신청 후 연결됩니다.'); return; }
@@ -470,7 +572,7 @@ document.querySelectorAll('.layer').forEach(b => {
 });
 
 stamp();
-if(DEMO) toast('예시 자료 모드입니다. 기온·시정·CCTV 값은 실제 관측이 아닙니다.', 5000);
+if(SAMPLE) toast(CFG.sampleNotice || '예시 자료 모드입니다. 기온·시정·CCTV 값은 실제 관측이 아닙니다.', 5000);
 </script>
 </body>
 </html>
