@@ -2,12 +2,14 @@
 // · 우리 사이트 파일(화면·관측자료): 인터넷이 되면 항상 새로 받아(최신 자료 우선) 저장하고, 안 되면 저장본을 보여준다
 // · 지도 라이브러리·글꼴(CDN): 버전이 고정된 파일이라 저장본을 먼저 쓴다
 // · 지도 배경 타일: 너무 많아 저장하지 않는다(인터넷 필요)
-const CACHE = 'road-icing-v3';
+const CACHE = 'road-icing-v4';
 const CORE = [
   './',
   'index.html',
   'driver-data.js',
   'map.html',
+  'road-map.html',
+  'road-map-config.js',
   'analysis.html',
   'dashboard.css',
   'road-observations.js',
