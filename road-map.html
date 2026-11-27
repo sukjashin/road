@@ -527,11 +527,22 @@ async function playHls(video, url){
   if(Hls && Hls.isSupported()){ const h = new Hls(); h.loadSource(url); h.attachMedia(video); video._hls = h; }
 }
 function showFail(video){ video.replaceWith(Object.assign(document.createElement('div'), { className: 'novideo', textContent: '영상을 일시적으로 볼 수 없습니다' })); }
+// 국가교통정보센터(ITS) CCTV 응답을 그대로 넘겨받아도 읽는다: { response: { data: [{ cctvname, coordx, coordy, cctvurl }] } }
+function normCctv(j){
+  const rows = Array.isArray(j) ? j : j?.response?.data ?? j?.data ?? [];
+  return (Array.isArray(rows) ? rows : [rows]).map((c, i) => ({
+    id: c.id ?? 'cctv' + i,
+    name: c.name ?? c.cctvname ?? 'CCTV',
+    lat: +(c.lat ?? c.coordy), lon: +(c.lon ?? c.coordx),
+    road: c.road ?? c.roadsectionid ?? '',
+    url: c.url ?? c.cctvurl ?? ''
+  })).filter(c => !isNaN(c.lat) && !isNaN(c.lon));
+}
 async function loadCctv(){
   try {
     const b = map.getBounds();
     const q = `?minX=${b.getWest().toFixed(4)}&maxX=${b.getEast().toFixed(4)}&minY=${b.getSouth().toFixed(4)}&maxY=${b.getNorth().toFixed(4)}`;
-    const items = DEMO ? demoCctv() : await getJSON(CFG.cctvUrl + q);    // 보이는 범위만 요청
+    const items = DEMO ? demoCctv() : normCctv(await getJSON(CFG.cctvUrl + q));    // 보이는 범위만 요청
     cctvLayer.clearLayers();
     items.forEach(c => {
       const m = L.marker([c.lat, c.lon], { icon: L.divIcon({ html: '<div class="cctv-ico">📷</div>', className: '', iconSize: [32, 32], iconAnchor: [16, 16] }), title: c.name });
