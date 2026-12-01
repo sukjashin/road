@@ -358,7 +358,7 @@ corridors.forEach(c => {
 });
 const allBtn = document.createElement('button');
 allBtn.type = 'button'; allBtn.className = 'dest'; allBtn.dataset.id = 'all'; allBtn.setAttribute('aria-pressed', 'true');
-allBtn.innerHTML = `<div class="row1"><strong>광주·전남 전체 보기</strong></div><div class="risk">새벽 4~8시 결빙 위험 <b class="num">${pct(D.dawn.dangerPct)}</b> · 반복 결빙 ${D.hotspots.length}곳</div>`;
+allBtn.innerHTML = `<div class="row1"><strong>전남광주 전체 보기</strong></div><div class="risk">새벽 4~8시 결빙 위험 <b class="num">${pct(D.dawn.dangerPct)}</b> · 반복 결빙 ${D.hotspots.length}곳</div>`;
 allBtn.addEventListener('click', () => select('all'));
 list.prepend(allBtn);
 
