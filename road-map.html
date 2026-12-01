@@ -188,6 +188,7 @@ a{color:var(--ice)}
 
 <script src="driver-data.js"></script>
 <script src="basemap.js"></script>
+<script src="aws-stations.js"></script>
 <script src="road-map-config.js"></script>
 <script>
 const D = DRIVER_DATA;
@@ -197,7 +198,8 @@ const T = t => (t < 0 ? '−' : t > 0 ? '+' : '') + Math.abs(t).toFixed(1) + '�
 const pct = v => Math.round(v) + '%';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DEMO = new URLSearchParams(location.search).has('demo');
-const SAMPLE = DEMO || !!CFG.sampleNotice;   // 예시 자료 표시
+const SAMPLE = DEMO || !!CFG.sampleNotice;
+const STATIONS = (CFG.awsStations && CFG.awsStations.length) ? CFG.awsStations : (typeof AWS_STATIONS !== 'undefined' ? AWS_STATIONS : []);   // 예시 자료 표시
 
 function toast(msg, ms = 3500){
   const el = $('#toast'); el.textContent = msg; el.hidden = false;
@@ -497,13 +499,26 @@ function drawAws(){
       .bindPopup(() => awsPopup(s), { maxWidth: 290 }).addTo(awsLayer);
   });
 }
+/* API 연결 전: 지점 위치만 표시 */
+function drawStationsOnly(){
+  awsLayer.clearLayers();
+  STATIONS.forEach(s => {
+    L.circleMarker([s.lat, s.lon], { radius: 5, color: '#0b1220', weight: 2, fillColor: '#a9b6ca', fillOpacity: 1 })
+      .bindTooltip(s.name, { direction: 'top', offset: [0, -4] })
+      .bindPopup(`<div class="card-pop"><div class="k">AWS 지점 ${esc(s.id)}</div><h3>${esc(s.name)}</h3>
+        <p class="when" style="color:#a9b6ca">${esc(s.addr || '')}</p>
+        <p class="warn">기온·시정은 기상청 API 연결 후 표시됩니다.</p></div>`, { maxWidth: 280 })
+      .addTo(awsLayer);
+  });
+}
 async function loadAws(){
   try {
+    if(!CFG.awsUrl && !DEMO){ drawStationsOnly(); toast(`AWS 지점 ${STATIONS.length}곳 위치입니다. 기온·시정은 API 연결 후 표시됩니다.`); return; }
     if(DEMO && !CFG.awsUrl) awsData = demoAws();
     else {
       const r = await fetch(CFG.awsUrl, { cache: 'no-store' });
       if(!r.ok) throw new Error(r.status);
-      awsData = parseAws(await r.text(), CFG.awsStations || []);
+      awsData = parseAws(await r.text(), STATIONS);
     }
     drawAws(); stamp();
   } catch(e){ toast('기온·시정 자료를 받지 못했습니다. 잠시 후 다시 시도합니다.'); }
@@ -564,8 +579,9 @@ map.on('moveend', () => { if(map.hasLayer(cctvLayer) && !DEMO){ clearTimeout(cct
 /* ② 레이어 켜기/끄기 */
 document.querySelectorAll('.layer').forEach(b => {
   const key = b.dataset.layer;
-  const ready = key === 'ice' || DEMO || !!(key === 'aws' ? CFG.awsUrl : CFG.cctvUrl);
+  const ready = key === 'ice' || DEMO || !!(key === 'aws' ? (CFG.awsUrl || STATIONS.length) : CFG.cctvUrl);
   if(!ready) b.insertAdjacentHTML('beforeend', '<small>준비 중</small>');
+  else if(key === 'aws' && !CFG.awsUrl && !DEMO) b.insertAdjacentHTML('beforeend', '<small>위치만</small>');
   b.addEventListener('click', () => {
     if(!ready){ toast(key === 'aws' ? '기온·시정은 기상청 인증키 신청 후 연결됩니다.' : 'CCTV는 국가교통정보센터 인증키 신청 후 연결됩니다.'); return; }
     const on = b.getAttribute('aria-pressed') !== 'true';
@@ -573,7 +589,7 @@ document.querySelectorAll('.layer').forEach(b => {
     const layer = LAYERS[key];
     if(on){
       layer.addTo(map);
-      if(key === 'aws'){ loadAws(); clearInterval(awsTimer); if(!DEMO) awsTimer = setInterval(loadAws, (CFG.awsRefreshMin || 10) * 60000); }
+      if(key === 'aws'){ loadAws(); clearInterval(awsTimer); if(!DEMO && CFG.awsUrl) awsTimer = setInterval(loadAws, (CFG.awsRefreshMin || 10) * 60000); }
       if(key === 'cctv'){ if(!awsData.length && (DEMO || CFG.awsUrl)) loadAws(); loadCctv(); }
     } else {
       map.removeLayer(layer);
