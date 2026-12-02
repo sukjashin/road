@@ -19,8 +19,8 @@ window.ROAD_MAP_CONFIG = {
   awsRefreshMin: 10,   // 자동 갱신 주기(분): 1 또는 10
   // CCTV (1순위): VWorld 인증키. 휴대폰 브라우저가 VWorld에 직접 요청한다.
   //   VWorld 키는 발급 때 등록한 사이트 주소에서만 동작하므로 이 파일에 넣어도 된다(다른 키는 넣지 말 것).
-  vworldKey: '',
-  vworldDomain: '',    // 비워 두면 지금 사이트 주소(https://road-murex.vercel.app). 키 등록 주소와 같아야 함
+  vworldKey: '360546E3-8F4A-48F1-ABC6-7343345593F4',   // 개발키, 2027-06-02 만료 — 만료 전에 연장 신청
+  vworldDomain: 'https://road-murex.vercel.app/',      // VWorld에 등록한 서비스 URL과 똑같이
   // CCTV (2순위): apiBase + '/api/cctv' (Vercel 환경변수 ITS_KEY·VWORLD_KEY). 공공 서버가 클라우드 접속을 막아 지금은 안 됨
   cctv: false,
   cctvUrl: '',         // (직접 지정할 때) CCTV 주소 → [{ id, name, lat, lon, road, url(HLS 영상 주소) }]
