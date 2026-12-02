@@ -17,6 +17,6 @@
   ],
   "shortcuts": [
     { "name": "관측 지도", "short_name": "관측 지도", "url": "map.html", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "상세 분석", "short_name": "상세 분석", "url": "analysis.html", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "도로결빙 실시간 지도", "short_name": "실시간 지도", "url": "road-map.html", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }
