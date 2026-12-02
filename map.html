@@ -109,7 +109,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;-webkit-tap-highlight-
 <script src="road-observations.js?v=84920eccab"></script>
 <script src="observation-targets.js?v=4"></script>
 <script>
-/* ---------- 판정 기준 (상세 화면 analysis.html 기본값과 동일) ---------- */
+/* ---------- 판정 기준 (build-driver-data.cjs와 동일) ---------- */
 const DANGER_ROAD_TEMP = -1;
 const CAUTION_ROAD_TEMP = 1;
 const DANGER_FRICTION = 0.3;
@@ -130,7 +130,7 @@ document.getElementById('observations-legend').innerHTML = OBSERVATION_TARGETS.m
   `<div class="legend-item"><span class="legend-line" style="border-color:${observationColor(target)}"></span>${escapeHtml(observationTargetLabel(target))}</div>`
 ).join('');
 
-/* ---------- 파싱 · 좌표 보정 (analysis.html과 같은 규칙) ---------- */
+/* ---------- 파싱 · 좌표 보정 (build-observations.cjs와 같은 규칙) ---------- */
 function parseTimeMs(t){
   const m = String(t).match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
   if(!m) return NaN;
@@ -163,7 +163,7 @@ function parseRows(text){
   rows.sort((a, b) => a.ms - b.ms);
   return rows;
 }
-// 위·경도 정수부가 한 박자 늦게 올라가는 로거 결함 복원 (analysis.html repairIntegerCarry와 동일)
+// 위·경도 정수부가 한 박자 늦게 올라가는 로거 결함 복원
 function repairIntegerCarry(rows){
   for(let i = 0; i < rows.length; i++){
     const cur = rows[i], ref = rows[i-1] || rows[i+1];

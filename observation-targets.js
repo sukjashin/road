@@ -1,4 +1,4 @@
-// 관측 대상(노선·구간) 묶음 - index.html(상세)과 meeting.html(회의용)이 함께 쓴다.
+// 관측 대상(노선·구간) 묶음 - map.html과 build-observations.cjs가 함께 쓴다.
 // 메뉴를 미리 정해두지 않고, 자료에 적힌 target(관측 대상 이름)별로 묶어 메뉴를 만든다.
 // target은 build-observations.cjs가 aws_1분/<관측 대상 이름>/ 폴더명에서 채우거나,
 // 상세 화면에서 파일을 추가할 때 사용자가 직접 입력한다.
