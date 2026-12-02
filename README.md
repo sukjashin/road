@@ -17,7 +17,7 @@
 | `/api/obs` | AWS 1분 기온·습도(지점 100곳) + ASOS 시정(유인 관측소 14곳), 실측 | `KMA_AUTH_KEY` |
 | `/api/fcst?g=59,75` | 앞으로 6시간 기온·습도 (초단기예보, 5km 격자) | `DATA_GO_KR_KEY` |
 | `/api/ultra?g=59,75;58,74` | 격자 현재 기온·습도 (초단기실황, 보조) | `DATA_GO_KR_KEY` |
-| `/api/cctv?minX=…&minY=…&maxX=…&maxY=…` | 지도에 보이는 범위의 도로 CCTV (VWorld 2D 데이터 API) | `VWORLD_KEY`, `VWORLD_DOMAIN` |
+| `/api/cctv?minX=…&minY=…&maxX=…&maxY=…` | 지도에 보이는 범위의 국도·고속도로 CCTV (국가교통정보센터 ITS, 없으면 VWorld) | `ITS_KEY` (또는 `VWORLD_KEY`, `VWORLD_DOMAIN`) |
 
 진단: `/api/obs?diag=1`, `/api/cctv?diag=1`은 외부 API에 실제로 요청해서 응답 상태와 걸린 시간, 항목 이름을 보여 줍니다. 인증키 값은 보여 주지 않습니다.
 
@@ -28,7 +28,8 @@
 3. **Environment Variables**에 다음을 넣고 **Deploy**합니다.
    - `KMA_AUTH_KEY`: 기상청 API허브 인증키(authKey)
    - `DATA_GO_KR_KEY`: 공공데이터포털 일반 인증키(Decoding). 아직 없으면 나중에 넣어도 됩니다.
-   - `VWORLD_KEY`, `VWORLD_DOMAIN`(CCTV용, 선택): VWorld 인증키와 키를 발급받을 때 등록한 서비스 주소(예: `https://road-murex.vercel.app`). 넣은 뒤 `road-map-config.js`의 `cctv`를 `true`로 바꿉니다.
+   - `ITS_KEY`(CCTV용): 국가교통정보센터 오픈API 인증키. CCTV 정보 활용신청 필요
+   - `VWORLD_KEY`, `VWORLD_DOMAIN`(CCTV 대안, 선택): VWorld 인증키와 키를 발급받을 때 등록한 서비스 주소(예: `https://road-murex.vercel.app`). 넣은 뒤 `road-map-config.js`의 `cctv`를 `true`로 바꿉니다.
    - `ALLOW_ORIGIN`(선택): `https://sukjashin.github.io`. GitHub Pages 사이트에서만 부를 수 있게 막습니다.
 4. 배포가 끝나면 `https://<프로젝트>.vercel.app/api/obs`를 열어 봅니다.
    - 처음에는 1~2분 걸릴 수 있습니다.
