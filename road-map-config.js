@@ -17,7 +17,9 @@ window.ROAD_MAP_CONFIG = {
   // 지점 위치: 비워 두면 aws-stations.js(aws-stations.csv에서 만든 100개 지점)를 씀
   awsStations: [],
   awsRefreshMin: 10,   // 자동 갱신 주기(분): 1 또는 10
-  cctvUrl: '',         // CCTV 중계 서버 주소 → [{ id, name, lat, lon, road, url(HLS 영상 주소) }]
+  // CCTV: Vercel 환경변수 VWORLD_KEY·VWORLD_DOMAIN을 넣은 뒤 true로 바꾸면 apiBase + '/api/cctv'를 씀 (VWorld 2D 데이터 API)
+  cctv: false,
+  cctvUrl: '',         // (직접 지정할 때) CCTV 주소 → [{ id, name, lat, lon, road, url(HLS 영상 주소) }]
   basemap: 'tiles',    // 'tiles' = 인터넷 지도(못 받으면 자동으로 내장 배경), 'vector' = 항상 내장 배경
   pressFrom: '2025.01.01',  // 이 날짜 이전 언론보도는 숨김
   sampleNotice: ''     // 예시 자료를 쓸 때 화면에 띄울 안내 문구
@@ -30,5 +32,6 @@ window.ROAD_MAP_CONFIG = {
   if(!sameSite && !base) return;
   if(!c.awsUrl) c.awsUrl = base + '/api/obs';
   if(!c.fcstUrl) c.fcstUrl = base + '/api';
+  if(c.cctv && !c.cctvUrl) c.cctvUrl = base + '/api/cctv';
 })(window.ROAD_MAP_CONFIG);
 

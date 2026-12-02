@@ -36,7 +36,7 @@ export function parseAsosVis(text){
 
 async function hub(env, path, params){
   const u = new URL(`${HUB}/${path}`);
-  Object.entries({ ...params, help: 0, authKey: env.KMA_AUTH_KEY }).forEach(([k, v]) => u.searchParams.set(k, v));
+  Object.entries({ ...params, help: 0, authKey: (env.KMA_AUTH_KEY || '').trim() }).forEach(([k, v]) => u.searchParams.set(k, v));
   // API허브는 응답이 1분 넘게 걸리거나 500을 낼 때가 있다 → 100초에서 끊고, 실패하면 CDN 저장본이 대신 나간다
   const r = await fetch(u.toString(), { signal: AbortSignal.timeout(100e3) });
   const text = await r.text();
@@ -153,6 +153,32 @@ export function reply(body, { status = 200, cdn = 300, swr = 1800 } = {}){
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': process.env.ALLOW_ORIGIN || '*',
     'Cache-Control': 'public, max-age=60',
-    'CDN-Cache-Control': status === 200 ? `max-age=${cdn}, stale-while-revalidate=${swr}` : 'no-store'
+    'CDN-Cache-Control': status === 200 ? (cdn ? `max-age=${cdn}, stale-while-revalidate=${swr}` : 'no-store') : 'no-store'
   } });
+}
+
+// 진단: /api/obs?diag=1 — 기상청 요청을 하나씩 보내 상태·걸린 시간을 돌려준다 (인증키 값은 보여 주지 않음)
+export async function diagnose(env, now = Date.now()){
+  const raw = env.KMA_AUTH_KEY || '', key = raw.trim();
+  const t = kst(now - 3 * 60e3), h = kst(now);
+  const tries = [
+    ['AWS 1분', 'cgi-bin/url/nph-aws2_min', { tm2: `${t.date}${t.hh}${t.mi}`, stn: 0, disp: 0 }],
+    ['ASOS 시간', 'url/kma_sfctm2.php', { tm: `${h.date}${h.hh}00`, stn: 0 }]
+  ];
+  const out = { key: { length: raw.length, hadSpace: /\s/.test(raw), usedLength: key.length }, results: [] };
+  for(const [name, path, params] of tries){
+    const u = new URL(`${HUB}/${path}`);
+    Object.entries({ ...params, help: 0 }).forEach(([k, v]) => u.searchParams.set(k, v));
+    const shown = u.toString();
+    u.searchParams.set('authKey', key);
+    const t0 = Date.now();
+    try {
+      const r = await fetch(u.toString(), { signal: AbortSignal.timeout(55e3) });
+      const text = await r.text();
+      out.results.push({ name, url: shown, status: r.status, ms: Date.now() - t0, rows: rowsOf(text).length, head: text.slice(0, 160) });
+    } catch(e){
+      out.results.push({ name, url: shown, error: String(e.message || e), ms: Date.now() - t0 });
+    }
+  }
+  return out;
 }
