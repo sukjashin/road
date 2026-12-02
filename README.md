@@ -3,8 +3,41 @@
 도로 기상 이동관측(노면온도) 결과를 보여주는 정적 웹 화면입니다.
 
 - `index.html` — 화물운전자용 새벽 결빙 안내 (사이트 첫 화면). 수치는 `driver-data.js`에서 읽음
-- `road-map.html` — 도로결빙 실시간 지도 (지도 전용, 목적지·국도번호·2025년 이후 언론보도). 기온·시정·CCTV는 `road-map-config.js`에 중계 서버 주소를 넣으면 켜짐. `road-map.html?demo`로 예시 화면 확인. AWS 자료는 CSV(`aws-sample.csv` 형식)나 JSON 파일·중계 서버 주소를 `awsUrl`에 넣으면 읽음. 지도 그림을 못 받으면 내장 배경(`basemap.js`)으로 바뀜. 기상청 단기예보(기온·습도)는 `relay/` 중계 서버를 올리고 `fcstUrl`에 주소를 넣으면 켜짐(`relay/README.md`)
+- `road-map.html` — 도로결빙 실시간 지도 (지도 전용, 목적지·국도번호·2025년 이후 언론보도·AWS 기온·습도·시정). 설정은 `road-map-config.js`. `road-map.html?demo`로 예시 화면 확인. 지도 그림을 못 받으면 내장 배경(`basemap.js`)으로 바뀜
+- `api/` — Vercel 중계 함수. 인증키를 숨긴 채 기상청 자료를 받아 옴 (아래 'Vercel에 올리기')
 - `map.html` — 관측 지도 (예전 첫 화면). 관측 경로 · 결빙위험 · 현장 제보
+
+## Vercel에 올리기 (실시간 기상 자료)
+
+인증키는 **Vercel 환경변수에만** 넣습니다. 저장소 파일에는 절대 넣지 마세요.
+
+| 주소 | 내용 | 필요한 키 |
+|---|---|---|
+| `/api/obs` | AWS 1분 기온·습도(지점 100곳) + ASOS 시정(유인 관측소 14곳), 실측 | `KMA_AUTH_KEY` |
+| `/api/fcst?g=59,75` | 앞으로 6시간 기온·습도 (초단기예보, 5km 격자) | `DATA_GO_KR_KEY` |
+| `/api/ultra?g=59,75;58,74` | 격자 현재 기온·습도 (초단기실황, 보조) | `DATA_GO_KR_KEY` |
+
+1. vercel.com에 GitHub 계정으로 로그인합니다.
+2. **Add New → Project**에서 `road` 저장소를 고릅니다.
+   - Framework Preset은 **Other**로 둡니다.
+   - Build Command와 Output Directory는 비워 둡니다.
+3. **Environment Variables**에 다음을 넣고 **Deploy**합니다.
+   - `KMA_AUTH_KEY`: 기상청 API허브 인증키(authKey)
+   - `DATA_GO_KR_KEY`: 공공데이터포털 일반 인증키(Decoding). 아직 없으면 나중에 넣어도 됩니다.
+   - `ALLOW_ORIGIN`(선택): `https://sukjashin.github.io`. GitHub Pages 사이트에서만 부를 수 있게 막습니다.
+4. 배포가 끝나면 `https://<프로젝트>.vercel.app/api/obs`를 열어 봅니다.
+   - 처음에는 1~2분 걸릴 수 있습니다.
+   - 지점별 `temp`, `hum`, `vis`가 나오면 성공입니다.
+5. 지도는 `https://<프로젝트>.vercel.app/road-map.html`에서 바로 실시간으로 나옵니다.
+   - GitHub Pages 주소에서도 쓰려면 `road-map-config.js`의 `apiBase`에 Vercel 주소를 넣습니다.
+
+동작 방식
+
+- 기상청 API허브는 응답이 1분 넘게 걸리거나 가끔 오류(500)가 납니다. 그래서 Vercel이 결과를 **5분간 저장**합니다.
+- 그 뒤 30분까지는 **저장본을 먼저 보여 주고**, 뒤에서 새로 받아 옵니다.
+- 서버 위치는 서울(`icn1`)로 정해 두었습니다(`vercel.json`).
+- `api/obs.mjs`는 최대 120초까지 기다립니다. 배포할 때 시간 제한 오류가 나면 `vercel.json`에서 120을 60으로 줄입니다.
+- 시정의 원래 단위는 10m입니다(예: 339 → 3,390m). 함수가 m 단위로 바꿔서 줍니다.
 
 ### 첫 화면 수치 갱신
 

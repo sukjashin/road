@@ -1,0 +1,8 @@
+{
+  "regions": ["icn1"],
+  "functions": {
+    "api/obs.mjs": { "maxDuration": 120 },
+    "api/fcst.mjs": { "maxDuration": 30 },
+    "api/ultra.mjs": { "maxDuration": 30 }
+  }
+}

@@ -1,21 +1,9 @@
-// 도로결빙 지도용 중계 서버 (Cloudflare Workers)
-// 인증키를 숨긴 채 기상청 자료를 대신 받아 오고, 받아 둔 결과를 웹페이지에 바로 돌려준다.
-//
-//   GET /obs                      실측 — AWS 1분 기온·습도(모든 지점) + ASOS 시간 시정(유인 관측소)
-//                                 10분마다 자동으로 받아 저장해 둔 값을 준다 (기상청 응답이 1분 넘게 걸릴 때가 있어서)
-//   GET /fcst?g=59,75             단기예보 — 앞으로 6시간 기온·습도 (5km 격자)
-//   GET /ultra?g=59,75;58,74      단기예보 초단기실황 — 격자별 현재 기온·습도 (실측이 없을 때 보조)
-//
-// 설정(Workers > Settings)
-//   KMA_AUTH_KEY    (Secret) 기상청 API허브 인증키(authKey)            — /obs
-//   DATA_GO_KR_KEY  (Secret) 공공데이터포털 일반 인증키(Decoding)       — /fcst, /ultra
-//   ALLOW_ORIGIN    (Text, 선택) 이 주소의 웹페이지만 허용. 예: https://sukjashin.github.io
-//   ROAD_KV         (KV 바인딩) 받아 둔 실측값 저장소
-//   Triggers > Cron:  */10 * * * *
+// 기상청 자료 받기 — api/obs.mjs · api/fcst.mjs · api/ultra.mjs가 함께 쓴다 (밑줄로 시작해 주소로는 열리지 않음)
+// 인증키는 Vercel 환경변수에서 읽는다: KMA_AUTH_KEY(기상청 API허브), DATA_GO_KR_KEY(공공데이터포털 일반 인증키)
 
 const HUB = 'https://apihub.kma.go.kr/api/typ01';
 const API = 'https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0';
-const MAX_GRIDS = 15;   // 한 번 요청에 받을 격자 수 (무료 요금제 하위 요청 한도 50 안쪽)
+export const MAX_GRIDS = 15;   // 한 번 요청에 받을 격자 수
 
 const pad = n => String(n).padStart(2, '0');
 // 한국 시각(KST) 기준 날짜·시각
@@ -49,7 +37,8 @@ export function parseAsosVis(text){
 async function hub(env, path, params){
   const u = new URL(`${HUB}/${path}`);
   Object.entries({ ...params, help: 0, authKey: env.KMA_AUTH_KEY }).forEach(([k, v]) => u.searchParams.set(k, v));
-  const r = await fetch(u.toString());
+  // API허브는 응답이 1분 넘게 걸리거나 500을 낼 때가 있다 → 100초에서 끊고, 실패하면 CDN 저장본이 대신 나간다
+  const r = await fetch(u.toString(), { signal: AbortSignal.timeout(100e3) });
   const text = await r.text();
   if(!r.ok) throw new Error(`API허브 ${r.status}`);
   return text;
@@ -58,14 +47,20 @@ async function hub(env, path, params){
 // 최신 실측을 받아 하나로 합친다 (cron이 10분마다 부른다)
 export async function collectObs(env, now = Date.now()){
   const t = kst(now - 3 * 60e3);   // 1분 자료는 2~3분 늦게 올라온다
-  const aws = parseAwsMin(await hub(env, 'cgi-bin/url/nph-aws2_min', { tm2: `${t.date}${t.hh}${t.mi}`, stn: 0, disp: 0 }));
+  const visOf = async () => {
+    for(const back of [0, 1, 2]){   // 정시 자료가 아직 없으면 한두 시간 전 자료
+      const h = kst(now - back * 3600e3);
+      const v = parseAsosVis(await hub(env, 'url/kma_sfctm2.php', { tm: `${h.date}${h.hh}00`, stn: 0 }));
+      if(Object.keys(v).length) return v;
+    }
+    return {};
+  };
+  const [awsText, vis] = await Promise.all([   // 두 자료를 동시에 받는다
+    hub(env, 'cgi-bin/url/nph-aws2_min', { tm2: `${t.date}${t.hh}${t.mi}`, stn: 0, disp: 0 }),
+    visOf().catch(() => ({}))
+  ]);
+  const aws = parseAwsMin(awsText);
   if(!Object.keys(aws).length) throw new Error('AWS 1분 자료 없음');
-  let vis = {};
-  for(const back of [0, 1, 2]){   // 정시 자료가 아직 없으면 한두 시간 전 자료
-    const h = kst(now - back * 3600e3);
-    vis = parseAsosVis(await hub(env, 'url/kma_sfctm2.php', { tm: `${h.date}${h.hh}00`, stn: 0 }));
-    if(Object.keys(vis).length) break;
-  }
   const stations = Object.entries(aws).map(([id, a]) => ({ id, ...a, vis: vis[id]?.vis ?? null, visTime: vis[id]?.visTime ?? null, hasVis: !!vis[id] }));
   return { updated: new Date(now).toISOString(), stations };
 }
@@ -84,7 +79,7 @@ export function fcstBase(now = Date.now(), back = 0){
   return { base_date: t.date, base_time: t.hh + '30' };
 }
 
-function parseGrids(q){
+export function parseGrids(q){
   return (q || '').split(';').map(s => s.split(',').map(Number))
     .filter(([x, y]) => Number.isInteger(x) && Number.isInteger(y) && x > 0 && x < 200 && y > 0 && y < 300)
     .slice(0, MAX_GRIDS);
@@ -110,21 +105,19 @@ async function callKma(env, op, base, nx, ny){
   return j.response.body.items.item || [];
 }
 
-// 같은 기준시각·격자 결과는 1시간 동안 다시 부르지 않는다
-async function cached(ctx, key, fn){
-  const cache = caches.default;
-  const req = new Request('https://cache.road-map/' + key);
-  const hit = await cache.match(req);
-  if(hit) return hit.json();
+// 같은 기준시각·격자 결과를 잠시 기억해 둔다 (같은 서버가 다시 불릴 때만 효과. 주된 저장은 Vercel CDN이 맡는다)
+const memo = new Map();
+async function cached(key, fn){
+  if(memo.has(key)) return memo.get(key);
   const data = await fn();
-  if(data) ctx.waitUntil(cache.put(req, new Response(JSON.stringify(data), { headers: { 'Cache-Control': 'max-age=3600' } })));
+  if(data){ memo.set(key, data); if(memo.size > 500) memo.delete(memo.keys().next().value); }
   return data;
 }
 
-async function ultra(env, ctx, nx, ny){
+export async function ultra(env, nx, ny){
   for(const back of [0, 1]){   // 정각 직후 자료가 늦으면 한 시간 전 자료
     const base = ncstBase(Date.now(), back);
-    const out = await cached(ctx, `ncst/${base.base_date}${base.base_time}/${nx},${ny}`, async () => {
+    const out = await cached(`ncst/${base.base_date}${base.base_time}/${nx},${ny}`, async () => {
       const items = await callKma(env, 'getUltraSrtNcst', base, nx, ny);
       if(!items || !items.length) return null;
       const v = c => { const it = items.find(i => i.category === c); return it ? +it.obsrValue : null; };
@@ -135,10 +128,10 @@ async function ultra(env, ctx, nx, ny){
   return null;
 }
 
-async function fcst(env, ctx, nx, ny){
+export async function fcst(env, nx, ny){
   for(const back of [0, 1]){
     const base = fcstBase(Date.now(), back);
-    const out = await cached(ctx, `fcst/${base.base_date}${base.base_time}/${nx},${ny}`, async () => {
+    const out = await cached(`fcst/${base.base_date}${base.base_time}/${nx},${ny}`, async () => {
       const items = await callKma(env, 'getUltraSrtFcst', base, nx, ny);
       if(!items || !items.length) return null;
       const rows = new Map();
@@ -154,43 +147,12 @@ async function fcst(env, ctx, nx, ny){
   return [];
 }
 
-export default {
-  // 10분마다: 최신 실측을 받아 KV에 저장
-  async scheduled(event, env, ctx){
-    const data = await collectObs(env);
-    await env.ROAD_KV.put('obs', JSON.stringify(data));
-  },
-
-  async fetch(request, env, ctx){
-    const origin = env.ALLOW_ORIGIN || '*';
-    const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': origin, 'Cache-Control': 'public, max-age=120' };
-    if(request.method === 'OPTIONS') return new Response(null, { headers: { ...headers, 'Access-Control-Allow-Methods': 'GET' } });
-    const url = new URL(request.url);
-    const send = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
-    try {
-      if(url.pathname.endsWith('/obs')){
-        if(!env.KMA_AUTH_KEY || !env.ROAD_KV) return send({ error: 'KMA_AUTH_KEY 또는 ROAD_KV 설정이 없습니다' }, 500);
-        let saved = await env.ROAD_KV.get('obs');
-        if(!saved){   // 처음 설치 직후: 한 번 직접 받아 둔다
-          saved = JSON.stringify(await collectObs(env));
-          ctx.waitUntil(env.ROAD_KV.put('obs', saved));
-        }
-        return new Response(saved, { headers });
-      }
-      if(!env.DATA_GO_KR_KEY) return send({ error: '인증키(DATA_GO_KR_KEY)가 설정되지 않았습니다' }, 500);
-      const grids = parseGrids(url.searchParams.get('g'));
-      if(!grids.length) return send({ error: 'g=nx,ny;nx,ny 형식으로 격자를 넣어 주세요' }, 400);
-      if(url.pathname.endsWith('/ultra')){
-        const res = await Promise.all(grids.map(([x, y]) => ultra(env, ctx, x, y).catch(e => ({ error: e.message }))));
-        return send(Object.fromEntries(grids.map(([x, y], i) => [`${x},${y}`, res[i]])));
-      }
-      if(url.pathname.endsWith('/fcst')){
-        const [x, y] = grids[0];
-        return send(await fcst(env, ctx, x, y));
-      }
-      return send({ error: '주소는 /obs, /fcst, /ultra 입니다' }, 404);
-    } catch(e){
-      return send({ error: e.message }, 502);
-    }
-  }
-};
+// 응답 공통: 다른 주소(GitHub Pages)에서 불러도 되게 하고, Vercel CDN이 잠시 저장해 두게 한다
+export function reply(body, { status = 200, cdn = 300, swr = 1800 } = {}){
+  return new Response(JSON.stringify(body), { status, headers: {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': process.env.ALLOW_ORIGIN || '*',
+    'Cache-Control': 'public, max-age=60',
+    'CDN-Cache-Control': status === 200 ? `max-age=${cdn}, stale-while-revalidate=${swr}` : 'no-store'
+  } });
+}
