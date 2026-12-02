@@ -19,6 +19,8 @@
 | `/api/ultra?g=59,75;58,74` | 격자 현재 기온·습도 (초단기실황, 보조) | `DATA_GO_KR_KEY` |
 | `/api/cctv?minX=…&minY=…&maxX=…&maxY=…` | 지도에 보이는 범위의 국도·고속도로 CCTV (국가교통정보센터 ITS, 없으면 VWorld) | `ITS_KEY` (또는 `VWORLD_KEY`, `VWORLD_DOMAIN`) |
 
+**CCTV는 휴대폰 브라우저가 VWorld에 직접 요청합니다.** VWorld·ITS 서버가 Vercel 같은 클라우드 서버의 접속을 막기 때문입니다. `road-map-config.js`의 `vworldKey`에 VWorld 인증키를 넣습니다. 이 키는 발급할 때 등록한 사이트 주소에서만 동작하므로 공개 파일에 넣어도 됩니다. 다른 인증키는 절대 넣지 마세요.
+
 진단: `/api/obs?diag=1`, `/api/cctv?diag=1`은 외부 API에 실제로 요청해서 응답 상태와 걸린 시간, 항목 이름을 보여 줍니다. 인증키 값은 보여 주지 않습니다.
 
 1. vercel.com에 GitHub 계정으로 로그인합니다.

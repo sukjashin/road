@@ -656,11 +656,47 @@ function normCctv(j){
     url: c.url ?? c.cctvurl ?? ''
   })).filter(c => !isNaN(c.lat) && !isNaN(c.lon));
 }
+/* VWorld CCTV — 휴대폰 브라우저가 VWorld에 직접 묻는다 (공공 지도 서버가 클라우드 서버 접속을 막아 두었기 때문)
+   VWorld 키는 등록한 사이트 주소(domain)에서만 쓸 수 있게 묶여 있어 화면에 두어도 되는 키다 */
+function jsonp(url, ms = 12000){
+  return new Promise((ok, no) => {
+    const cb = 'vw' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const s = document.createElement('script');
+    const done = () => { clearTimeout(t); delete window[cb]; s.remove(); };
+    const t = setTimeout(() => { done(); no(new Error('VWorld 응답 시간 초과')); }, ms);
+    window[cb] = d => { done(); ok(d); };
+    s.onerror = () => { done(); no(new Error('VWorld에 연결하지 못함')); };
+    s.src = url + '&callback=' + cb;
+    document.head.append(s);
+  });
+}
+async function vworldCctv(b){
+  const u = new URL('https://api.vworld.kr/req/data');
+  Object.entries({ service: 'data', version: '2.0', request: 'GetFeature', format: 'json', errorformat: 'json',
+    data: CFG.vworldCctvData || 'LT_P_UTISCCTV', size: 1000, page: 1, crs: 'EPSG:4326', geometry: 'true', attribute: 'true',
+    geomfilter: `BOX(${[b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(v => v.toFixed(4)).join(',')})`,
+    key: CFG.vworldKey, domain: CFG.vworldDomain || location.origin
+  }).forEach(([k, v]) => u.searchParams.set(k, v));
+  const j = await jsonp(u.toString());
+  const res = j.response || j;
+  if(res.status === 'NOT_FOUND') return [];
+  if(res.status !== 'OK') throw new Error(`VWorld ${res.status || ''} ${res.error?.text || ''}`.trim());
+  const pick = (o, names) => { for(const n of names){ const k = Object.keys(o).find(x => x.toLowerCase() === n); if(k && o[k] != null && o[k] !== '') return o[k]; } return null; };
+  if(new URLSearchParams(location.search).has('cctvdiag')) console.log('VWorld CCTV 첫 자료', res.result?.featureCollection?.features?.[0]);
+  return (res.result?.featureCollection?.features || []).map((f, i) => {
+    const p = f.properties || {}, c = f.geometry?.coordinates || [];
+    return { id: 'vw' + i, name: pick(p, ['cctvname', 'cctv_nm', 'cctvnm', 'name', 'locate']) || 'CCTV',
+      lat: +(pick(p, ['ycoord', 'coordy', 'lat']) ?? c[1]), lon: +(pick(p, ['xcoord', 'coordx', 'lon']) ?? c[0]),
+      road: pick(p, ['roadname', 'road_nm', 'locate']) || '', url: pick(p, ['cctvurl', 'cctv_url', 'url', 'streamurl']) || '' };
+  }).filter(c => !isNaN(c.lat) && !isNaN(c.lon));
+}
 async function loadCctv(){
   try {
     const b = map.getBounds();
     const q = `?minX=${b.getWest().toFixed(4)}&maxX=${b.getEast().toFixed(4)}&minY=${b.getSouth().toFixed(4)}&maxY=${b.getNorth().toFixed(4)}`;
-    const items = DEMO ? demoCctv() : normCctv(await getJSON(CFG.cctvUrl + q));    // 보이는 범위만 요청
+    const items = DEMO ? demoCctv()
+      : CFG.vworldKey ? await vworldCctv(b)                    // 보이는 범위만 요청
+      : normCctv(await getJSON(CFG.cctvUrl + q));
     cctvLayer.clearLayers();
     items.forEach(c => {
       const m = L.marker([c.lat, c.lon], { icon: L.divIcon({ html: '<div class="cctv-ico">📷</div>', className: '', iconSize: [32, 32], iconAnchor: [16, 16] }), title: c.name });
@@ -674,7 +710,7 @@ async function loadCctv(){
       m.addTo(cctvLayer);
     });
     stamp();
-  } catch(e){ toast('CCTV 위치를 받지 못했습니다.'); }
+  } catch(e){ toast(`CCTV 위치를 받지 못했습니다${e && e.message && !/^\d+$/.test(e.message) ? ` (${e.message})` : ''}.`); }
 }
 let cctvMoveT = 0;
 map.on('moveend', () => { if(map.hasLayer(cctvLayer) && !DEMO){ clearTimeout(cctvMoveT); cctvMoveT = setTimeout(loadCctv, 400); } });
@@ -682,7 +718,7 @@ map.on('moveend', () => { if(map.hasLayer(cctvLayer) && !DEMO){ clearTimeout(cct
 /* ② 레이어 켜기/끄기 */
 document.querySelectorAll('.layer').forEach(b => {
   const key = b.dataset.layer;
-  const ready = key === 'ice' || DEMO || !!(key === 'aws' ? (CFG.awsUrl || CFG.fcstUrl || STATIONS.length) : CFG.cctvUrl);
+  const ready = key === 'ice' || DEMO || !!(key === 'aws' ? (CFG.awsUrl || CFG.fcstUrl || STATIONS.length) : (CFG.vworldKey || CFG.cctvUrl));
   if(!ready) b.insertAdjacentHTML('beforeend', '<small>준비 중</small>');
   else if(key === 'aws' && !CFG.awsUrl && !CFG.fcstUrl && !DEMO) b.insertAdjacentHTML('beforeend', '<small>위치만</small>');
   b.addEventListener('click', () => {
