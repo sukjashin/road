@@ -93,6 +93,8 @@ a{color:var(--ice)}
 .card-pop h3{margin:2px 0 8px;font-size:17px;font-weight:800}
 .card-pop .two{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .card-pop .two div{padding:8px 10px;border-radius:10px;background:#15213a}
+.card-pop .two.three{grid-template-columns:repeat(3,1fr)}
+.card-pop .two.three b{font-size:19px}
 .card-pop .two b{display:block;font-size:22px;font-weight:800;line-height:1.2}
 .card-pop .warn{margin:8px 0 0;color:var(--caution);font-weight:700;font-size:13px}
 .card-pop .when{margin:6px 0 0;color:var(--muted);font-size:12px}
@@ -433,7 +435,16 @@ function toTime(v){
 }
 function parseAws(text, stations = []){
   text = text.replace(/^\uFEFF/, '').trim();
-  if(text[0] === '[' || text[0] === '{'){ const j = JSON.parse(text); return Array.isArray(j) ? j : j.stations || []; }
+  if(text[0] === '[' || text[0] === '{'){
+    const j = JSON.parse(text), list = Array.isArray(j) ? j : j.stations || [];
+    if(!list.length && j.error) throw new Error(j.error);
+    // 중계 서버(/obs)는 위치 없이 지점번호로 준다 → 지점 목록의 위치를 붙이고, 목록에 있는 지점만 쓴다
+    const pos = new Map(stations.map(s => [String(s.id), s]));
+    return list.map(r => {
+      if(r.lat != null && r.lon != null) return r;
+      const p = pos.get(String(r.id)); return p ? { ...p, ...r, name: r.name || p.name, lat: p.lat, lon: p.lon } : null;
+    }).filter(Boolean);
+  }
   const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   const split = l => (l.includes(',') ? l.split(',') : l.split(/\s+/)).map(x => x.trim());
   const known = Object.values(AWS_COLS).flat();
@@ -507,12 +518,17 @@ async function fillForecast(el){
 }
 function awsPopup(s){
   if(s.src === 'fcst') return fcstPopup(s);
-  return `<div class="card-pop"><div class="k">AWS 관측${SAMPLE ? '<span class="demo-flag">예시 자료</span>' : ''}</div><h3>${esc(s.name)}</h3>
-    <div class="two"><div><span class="k">기온</span><b style="color:${s.temp != null && s.temp <= 0 ? '#7dd3fc' : '#eef3fa'}">${s.temp == null ? '—' : T(s.temp)}</b></div>
-    <div><span class="k">시정</span><b style="color:${s.vis != null && s.vis < 1000 ? '#f5a524' : '#eef3fa'}">${s.hasVis ? visTxt(s.vis) : '시정계 없음'}</b></div></div>
-    ${s.vis != null && s.vis < 1000 ? '<p class="warn">시정 1km 미만 · 안개 주의</p>' : ''}
+  const cold = s.temp != null && s.temp <= 0, wet = s.hum != null && s.hum >= 90, fog = s.vis != null && s.vis < 1000;
+  if(!s.grid) s.grid = toGrid(s.lat, s.lon);
+  return `<div class="card-pop"><div class="k">AWS 실측${SAMPLE ? '<span class="demo-flag">예시 자료</span>' : ''}</div><h3>${esc(s.name)}</h3>
+    <div class="two three"><div><span class="k">기온</span><b style="color:${cold ? '#7dd3fc' : '#eef3fa'}">${s.temp == null ? '—' : T(s.temp)}</b></div>
+    <div><span class="k">습도</span><b>${s.hum == null ? '—' : Math.round(s.hum) + '%'}</b></div>
+    <div><span class="k">시정</span><b style="color:${fog ? '#f5a524' : '#eef3fa'}">${s.hasVis ? visTxt(s.vis) : '—'}</b></div></div>
+    ${fog ? '<p class="warn">시정 1km 미만 · 안개 주의</p>' : ''}
+    ${cold && wet ? '<p class="warn">영하 + 습도 90% 이상 · 서리·결빙 주의</p>' : ''}
     ${s.hist ? spark(s.hist) : ''}
-    <p class="when">${hm(s.time)} 관측 · 기상청</p></div>`;
+    ${CFG.fcstUrl ? `<div class="fc" data-grid="${esc(s.grid)}"><p class="when">앞으로 6시간 예보 불러오는 중…</p></div>` : ''}
+    <p class="when">${hm(s.time)} 관측 · 기상청${s.hasVis ? ` · 시정 ${hm(s.visTime || s.time)} 관측` : ' · 이 지점은 시정 관측 없음'}</p></div>`;
 }
 function drawAws(){
   awsLayer.clearLayers();
@@ -520,7 +536,7 @@ function drawAws(){
     const html = `<div class="aws-tag"><b class="${s.temp != null && s.temp <= 0 ? 'minus' : 'plus'} num">${s.temp == null ? '—' : T(s.temp)}${s.hasVis && s.vis != null ? `<em>${visTxt(s.vis)}</em>` : ''}</b><i></i></div>`;
     L.marker([s.lat, s.lon], { icon: L.divIcon({ html, className: '', iconSize: [0, 0] }), title: `${s.name} AWS` })
       .bindPopup(() => awsPopup(s), { maxWidth: 290, autoPanPaddingTopLeft: L.point(10, 120) })
-      .on('popupopen', e => { if(s.src === 'fcst') fillForecast(e.popup.getElement()); })
+      .on('popupopen', e => { if(CFG.fcstUrl) fillForecast(e.popup.getElement()); })
       .addTo(awsLayer);
   });
 }
