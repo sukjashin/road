@@ -12,12 +12,5 @@
     "api/ultra.mjs": {
       "maxDuration": 30
     }
-  },
-  "redirects": [
-    {
-      "source": "/",
-      "destination": "/road-map.html",
-      "permanent": false
-    }
-  ]
+  }
 }

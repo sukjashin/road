@@ -2,8 +2,9 @@
 
 도로 기상 이동관측(노면온도) 결과를 보여주는 정적 웹 화면입니다.
 
-- `index.html` — 화물운전자용 새벽 결빙 안내 (사이트 첫 화면). 수치는 `driver-data.js`에서 읽음
-- `road-map.html` — 도로결빙 실시간 지도 (지도 전용, 목적지·국도번호·2025년 이후 언론보도·AWS 기온·습도·시정). 설정은 `road-map-config.js`. `road-map.html?demo`로 예시 화면 확인. 지도 그림을 못 받으면 내장 배경(`basemap.js`)으로 바뀜
+- `index.html` — **도로결빙 실시간 지도 (사이트 첫 화면)**. 지도 전용, 목적지·국도번호·2025년 이후 언론보도·AWS 기온·습도·시정. 설정은 `road-map-config.js`. `index.html?demo`로 예시 화면 확인. 지도 그림을 못 받으면 내장 배경(`basemap.js`)으로 바뀜
+- `guide.html` — 화물운전자용 새벽 결빙 안내 (지도 오른쪽 위 '안내'). 수치는 `driver-data.js`에서 읽음
+- `road-map.html` — 예전 지도 주소용, 첫 화면으로 넘겨줌
 - `api/` — Vercel 중계 함수. 인증키를 숨긴 채 기상청 자료를 받아 옴 (아래 'Vercel에 올리기')
 - `map.html` — 관측 지도 (예전 첫 화면). 관측 경로 · 결빙위험 · 현장 제보
 
@@ -28,7 +29,7 @@
 4. 배포가 끝나면 `https://<프로젝트>.vercel.app/api/obs`를 열어 봅니다.
    - 처음에는 1~2분 걸릴 수 있습니다.
    - 지점별 `temp`, `hum`, `vis`가 나오면 성공입니다.
-5. `https://<프로젝트>.vercel.app/` 첫 화면이 바로 실시간 지도입니다(`vercel.json`에서 `/`로 들어오면 `road-map.html`로 넘겨줌). 운전자 안내 화면은 `/index.html`에 있습니다.
+5. `https://<프로젝트>.vercel.app/` 첫 화면이 바로 실시간 지도입니다. 운전자 안내 화면은 `/guide.html`에 있습니다.
    - GitHub Pages 주소에서도 쓰려면 `road-map-config.js`의 `apiBase`에 Vercel 주소를 넣습니다.
 
 동작 방식

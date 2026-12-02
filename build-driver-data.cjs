@@ -1,4 +1,4 @@
-// 화물운전자용 안내 화면(첫 화면 index.html)에 쓸 요약 자료를 만든다.
+// 화물운전자용 안내 화면(guide.html)에 쓸 요약 자료를 만든다.
 // 입력: road-observations.js (build-observations.cjs가 만든 내장 관측자료)
 // 출력: driver-data.js  — 실행: node build-driver-data.cjs
 const fs = require('fs');
@@ -7,7 +7,7 @@ const path = require('path');
 const src = fs.readFileSync(path.join(__dirname, 'road-observations.js'), 'utf8');
 const OBS = new Function(src + '\nreturn BUILTIN_OBSERVATIONS;')();
 
-/* 판정 기준 — index.html / map.html과 같다 */
+/* 판정 기준 — guide.html / map.html과 같다 */
 const DANGER = -1;   // 노면온도 -1℃ 이하: 결빙 위험
 const CAUTION = 1;   // -1 ~ 1℃: 결빙 주의
 const MAX_KMH = 200, MAX_GAP_MIN = 5;
@@ -37,7 +37,7 @@ function parseRows(text){
     rows.push({ time: p[0].trim(), ms: parseTimeMs(p[0].trim()), lat, lon, road, air });
   });
   rows.sort((a, b) => a.ms - b.ms);
-  // 위·경도 정수부 자리올림 지연 보정 (index.html repairIntegerCarry와 같음)
+  // 위·경도 정수부 자리올림 지연 보정 (guide.html repairIntegerCarry와 같음)
   for(let i = 0; i < rows.length; i++){
     const cur = rows[i], ref = rows[i-1] || rows[i+1];
     if(!ref) continue;
