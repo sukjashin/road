@@ -631,6 +631,12 @@ function cctvPopup(c){
 }
 let hlsLib = null;
 async function playHls(video, url){
+  // https 사이트에서 http 영상은 브라우저가 막는다 → 새 창 링크로 안내
+  if(location.protocol === 'https:' && /^http:/i.test(url)){
+    const box = Object.assign(document.createElement('div'), { className: 'novideo' });
+    box.innerHTML = `이 영상은 보안 연결(https)이 아니라 지도 안에서 재생할 수 없습니다.<br><a href="${esc(url)}" target="_blank" rel="noopener">새 창에서 영상 보기 ↗</a>`;
+    video.replaceWith(box); return;
+  }
   if(video.canPlayType('application/vnd.apple.mpegurl')){ video.src = url; return; }   // 아이폰
   if(!hlsLib){
     hlsLib = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js'; s.onload = () => ok(window.Hls); s.onerror = no; document.head.append(s); });
