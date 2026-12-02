@@ -23,9 +23,9 @@ async function vworld(bbox, page = 1){
     geomfilter: `BOX(${bbox.join(',')})`, crs: 'EPSG:4326', geometry: 'true', attribute: 'true',
     key: (process.env.VWORLD_KEY || '').trim(), domain: process.env.VWORLD_DOMAIN || ''
   }).forEach(([k, v]) => u.searchParams.set(k, v));
-  const r = await fetch(u.toString(), { signal: AbortSignal.timeout(20e3) });
+  const r = await fetch(u.toString(), { signal: AbortSignal.timeout(12e3) });
   const text = await r.text();
-  let j; try { j = JSON.parse(text); } catch(e){ throw new Error(`VWorld 응답을 읽을 수 없음 (HTTP ${r.status})`); }
+  let j; try { j = JSON.parse(text); } catch(e){ throw new Error(`VWorld 응답을 읽을 수 없음 (HTTP ${r.status}): ${text.slice(0, 120)}`); }
   return j.response || j;
 }
 
@@ -66,7 +66,7 @@ async function its(type, [x1, y1, x2, y2]){
   Object.entries({ apiKey: (process.env.ITS_KEY || '').trim(), type, cctvType: 1, minX: x1, maxX: x2, minY: y1, maxY: y2, getType: 'json' })
     .forEach(([k, v]) => u.searchParams.set(k, v));
   let r;
-  try { r = await fetch(u.toString(), { signal: AbortSignal.timeout(20e3) }); }
+  try { r = await fetch(u.toString(), { signal: AbortSignal.timeout(8e3) }); }
   catch(e){ throw new Error(why(e)); }   // 연결 실패 원인(인증서·시간 초과 등)을 그대로 보여 준다
   const text = await r.text();
   let j; try { j = JSON.parse(text); } catch(e){ throw new Error(`ITS 응답을 읽을 수 없음 (HTTP ${r.status}): ${text.slice(0, 120)}`); }
@@ -82,35 +82,39 @@ const itsItem = (c, type, i) => ({
   url: pick(c, ['cctvurl']) || ''
 });
 
+// 출처별로 CCTV 목록 받기. 실패하면 오류를 던진다
+async function fromVworld(bbox){
+  const res = await vworld(bbox).catch(e => { throw new Error(why(e)); });
+  if(res.status && res.status !== 'OK' && res.status !== 'NOT_FOUND') throw new Error(`VWorld ${res.status}: ${res.error?.text || ''}`);
+  return { items: toItems(res), cdn: 600, diag: () => {
+    const f = res?.result?.featureCollection?.features?.[0];
+    return { status: res.status, error: res.error, record: res.record, page: res.page,
+      fields: f ? Object.keys(f.properties || {}) : [], sample: f ? f.properties : null, geometry: f?.geometry?.type };
+  } };
+}
+async function fromIts(bbox){
+  const [a, b] = await Promise.all([its('its', bbox), its('ex', bbox).catch(e => ({ rows: [], error: e.message }))]);
+  const items = [...a.rows.map((c, i) => itsItem(c, 'its', i)), ...b.rows.map((c, i) => itsItem(c, 'ex', i))]
+    .filter(c => !isNaN(c.lat) && !isNaN(c.lon));
+  return { items, cdn: 120, diag: () => ({ its: { count: a.rows.length, fields: Object.keys(a.rows[0] || {}), sample: a.rows[0] || a.raw },
+    ex: { count: b.rows.length, error: b.error, sample: b.rows[0] || null } }) };
+}
+
 export async function GET(request){
   const sp = new URL(request.url).searchParams;
   const bbox = box(sp);
   if(!bbox) return reply({ error: '지도를 조금 더 확대해 주세요' }, { status: 400 });
-  if(process.env.ITS_KEY){
-    if(sp.has('diag') && sp.get('diag') === 'net') return reply({ source: 'ITS', probe: await itsProbe() }, { cdn: 0 });
+  if(sp.get('diag') === 'net') return reply({ probe: await itsProbe() }, { cdn: 0 });
+  // 키가 있는 출처를 차례로 시도한다: VWorld → ITS (ITS는 클라우드 서버 접속을 막아 두어 뒤로 보냄)
+  const sources = [['VWorld', 'VWORLD_KEY', fromVworld], ['ITS', 'ITS_KEY', fromIts]].filter(([, k]) => process.env[k]);
+  if(!sources.length) return reply({ error: 'VWORLD_KEY 또는 ITS_KEY 환경변수가 없습니다' }, { status: 500 });
+  const tried = [];
+  for(const [name, , load] of sources){
     try {
-      const [a, b] = await Promise.all([its('its', bbox), its('ex', bbox).catch(e => ({ rows: [], error: e.message }))]);
-      if(sp.has('diag')) return reply({ source: 'ITS', its: { count: a.rows.length, fields: Object.keys(a.rows[0] || {}), sample: a.rows[0] || a.raw },
-        ex: { count: b.rows.length, error: b.error, sample: b.rows[0] || null } }, { cdn: 0 });
-      const items = [...a.rows.map((c, i) => itsItem(c, 'its', i)), ...b.rows.map((c, i) => itsItem(c, 'ex', i))]
-        .filter(c => !isNaN(c.lat) && !isNaN(c.lon));
-      return reply(items, { cdn: 120, swr: 300 });   // 영상 주소는 시간이 지나면 바뀔 수 있어 짧게 저장
-    } catch(e){
-      if(sp.has('diag')) return reply({ source: 'ITS', error: e.message, probe: await itsProbe() }, { cdn: 0 });
-      return reply({ error: e.message }, { status: 502 });
-    }
+      const r = await load(bbox);
+      if(sp.has('diag')) return reply({ source: name, count: r.items.length, ...r.diag(), failedBefore: tried }, { cdn: 0 });
+      return reply(r.items, { cdn: r.cdn, swr: 300 });
+    } catch(e){ tried.push({ source: name, error: e.message }); }
   }
-  if(!process.env.VWORLD_KEY) return reply({ error: 'ITS_KEY(또는 VWORLD_KEY) 환경변수가 없습니다' }, { status: 500 });
-  try {
-    const res = await vworld(bbox);
-    if(sp.has('diag')){
-      const f = res?.result?.featureCollection?.features?.[0];
-      return reply({ status: res.status, error: res.error, record: res.record, page: res.page,
-        fields: f ? Object.keys(f.properties || {}) : [], sample: f ? f.properties : null, geometry: f?.geometry?.type }, { cdn: 0 });
-    }
-    if(res.status && res.status !== 'OK') throw new Error(res.error?.text || res.status);
-    return reply(toItems(res), { cdn: 600, swr: 3600 });
-  } catch(e){
-    return reply({ error: e.message }, { status: 502 });
-  }
+  return reply({ error: tried.map(t => `${t.source}: ${t.error}`).join(' | '), tried }, { status: 502 });
 }
