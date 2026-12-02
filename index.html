@@ -80,19 +80,32 @@ a{color:var(--ice)}
 .aws-tag b{padding:1px 6px;border-radius:6px;font-size:12px;font-weight:700;white-space:nowrap;border:1px solid rgba(255,255,255,.18);box-shadow:0 1px 3px rgba(0,0,0,.35)}
 .aws-tag b.minus{background:rgba(37,99,235,.9);color:#fff}
 .aws-tag b.plus{background:rgba(21,33,58,.92);color:var(--ink)}   /* 영상은 어두운 바탕 — 눈에 덜 띄게 */
-.aws-tag b em{font-style:normal;font-weight:700;font-size:11px;margin-left:4px;color:var(--caution)}
-.z-low .aws-tag em{display:none}   /* 멀리서 볼 땐 기온만 */
+.aws-tag .row{display:flex;align-items:stretch}
+/* 시정 관측 지점: 기온 옆에 시정 칩을 붙인다. 색 = 시정 등급 (1km 미만 빨강 · 5km 미만 주황 · 그 이상 청록) */
+.aws-tag .vchip{display:inline-flex;align-items:center;gap:3px;margin-left:-3px;padding:1px 6px 1px 7px;border-radius:0 6px 6px 0;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.aws-tag .vchip svg{width:11px;height:11px}
+.aws-tag .row b{position:relative;z-index:1}
+.vg-bad{background:#dc2626;color:#fff}
+.vg-mid{background:#f59e0b;color:#1a1300}
+.vg-ok{background:#134e4a;color:#99f6e4}
 .aws-tag i{width:5px;height:5px;margin-top:1px;border-radius:50%;background:var(--sub)}
 /* 더 멀리서는 작은 점만: 파랑 = 영하, 회색 = 영상, 주황 테두리 = 시정 관측 지점(ASOS) */
 .z-far .aws-tag{transform:translate(-50%,-50%)}
 .z-far .aws-tag b{font-size:0;padding:0;width:7px;height:7px;border-radius:50%;border:0;box-shadow:0 0 0 1px rgba(11,18,32,.7)}
 .z-far .aws-tag b.minus{background:#60a5fa}
 .z-far .aws-tag b.plus{background:#8796ad}
-.z-far .aws-tag b.vis{box-shadow:0 0 0 1px rgba(11,18,32,.7),0 0 0 2.5px var(--caution)}
-.z-far .aws-tag i,.z-far .aws-tag em{display:none}
+/* 멀리서 시정 관측 지점은 마름모(◆)로 — 색 = 시정 등급 */
+.z-far .aws-tag .vchip{display:none}
+.z-far .aws-tag.has-vis b{width:8px;height:8px;border-radius:1px;transform:rotate(45deg);box-shadow:0 0 0 1px rgba(11,18,32,.8)}
+.z-far .aws-tag.has-vis.vg-bad-w b{background:#ef4444}
+.z-far .aws-tag.has-vis.vg-mid-w b{background:#f59e0b}
+.z-far .aws-tag.has-vis.vg-ok-w b{background:#2dd4bf}
+.z-far .aws-tag i{display:none}
 .legend .aws-only{display:none}
 .legend.aws-on .aws-only{display:flex}
 .legend i.dot{width:7px;height:7px;border-radius:50%;margin:0 5px}
+.legend i.dia{width:7px;height:7px;border-radius:1px;transform:rotate(45deg);margin:0 5px}
+.legend .aws-only.sub{padding-left:4px;color:var(--sub);font-weight:600}
 .cctv-ico{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#0b1220;border:2px solid var(--ice);font-size:15px;box-shadow:0 2px 6px rgba(0,0,0,.5)}
 
 /* 팝업 카드 (AWS · CCTV) */
@@ -185,7 +198,10 @@ a{color:var(--ice)}
   <span><i style="background:var(--safe)"></i>안전</span>
   <span class="aws-only"><i class="dot" style="background:#60a5fa"></i>기온 영하</span>
   <span class="aws-only"><i class="dot" style="background:#8796ad"></i>기온 영상</span>
-  <span class="aws-only"><i class="dot" style="background:transparent;box-shadow:0 0 0 1.5px var(--caution)"></i>시정 관측(ASOS)</span>
+  <span class="aws-only">◆ 시정 관측 지점</span>
+  <span class="aws-only sub"><i class="dia" style="background:#ef4444"></i>1km 미만</span>
+  <span class="aws-only sub"><i class="dia" style="background:#f59e0b"></i>1~5km</span>
+  <span class="aws-only sub"><i class="dia" style="background:#2dd4bf"></i>5km 이상</span>
 </div>
 
 <aside class="sheet" id="sheet" aria-label="목적지 방면">
@@ -504,6 +520,8 @@ function spark(hist, label = '최근 3시간 기온(파랑)·시정(주황) 변�
   };
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">${line(hist.map(h => h.t), '#7dd3fc')}${line(hist.map(h => h.v), '#f5a524')}</svg>`;
 }
+const visGrade = m => m < 1000 ? 'bad' : m < 5000 ? 'mid' : 'ok';
+const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const visTxt = m => m == null ? '—' : m >= 1000 ? (m / 1000).toFixed(1) + 'km' : Math.round(m) + 'm';
 const hm = iso => { const d = new Date(String(iso).replace(' ', 'T')); return isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 function fcstPopup(s){
@@ -530,10 +548,10 @@ function awsPopup(s){
   if(s.src === 'fcst') return fcstPopup(s);
   const cold = s.temp != null && s.temp <= 0, wet = s.hum != null && s.hum >= 90, fog = s.vis != null && s.vis < 1000;
   if(!s.grid) s.grid = toGrid(s.lat, s.lon);
-  return `<div class="card-pop"><div class="k">AWS 실측${SAMPLE ? '<span class="demo-flag">예시 자료</span>' : ''}</div><h3>${esc(s.name)}</h3>
+  return `<div class="card-pop"><div class="k">AWS 실측${s.hasVis ? ' · ◆ 시정 관측 지점' : ''}${SAMPLE ? '<span class="demo-flag">예시 자료</span>' : ''}</div><h3>${esc(s.name)}</h3>
     <div class="two three"><div><span class="k">기온</span><b style="color:${cold ? '#7dd3fc' : '#eef3fa'}">${s.temp == null ? '—' : T(s.temp)}</b></div>
     <div><span class="k">습도</span><b>${s.hum == null ? '—' : Math.round(s.hum) + '%'}</b></div>
-    <div><span class="k">시정</span><b style="color:${fog ? '#f5a524' : '#eef3fa'}">${s.hasVis ? visTxt(s.vis) : '—'}</b></div></div>
+    <div><span class="k">시정</span><b style="color:${s.vis == null ? '#eef3fa' : s.vis < 1000 ? '#ef4444' : s.vis < 5000 ? '#f59e0b' : '#eef3fa'}">${s.hasVis ? visTxt(s.vis) : '—'}</b></div></div>
     ${fog ? '<p class="warn">시정 1km 미만 · 안개 주의</p>' : ''}
     ${cold && wet ? '<p class="warn">영하 + 습도 90% 이상 · 서리·결빙 주의</p>' : ''}
     ${s.hist ? spark(s.hist) : ''}
@@ -543,7 +561,8 @@ function awsPopup(s){
 function drawAws(){
   awsLayer.clearLayers();
   awsData.forEach(s => {
-    const html = `<div class="aws-tag"><b class="${s.temp != null && s.temp <= 0 ? 'minus' : 'plus'}${s.hasVis ? ' vis' : ''} num">${s.temp == null ? '—' : T(s.temp)}${s.hasVis && s.vis != null ? `<em>${visTxt(s.vis)}</em>` : ''}</b><i></i></div>`;
+    const vg = s.hasVis && s.vis != null ? visGrade(s.vis) : '';
+    const html = `<div class="aws-tag${vg ? ` has-vis vg-${vg}-w` : ''}"><div class="row"><b class="${s.temp != null && s.temp <= 0 ? 'minus' : 'plus'} num">${s.temp == null ? '—' : T(s.temp)}</b>${vg ? `<span class="vchip vg-${vg} num" title="시정">${EYE}${visTxt(s.vis)}</span>` : ''}</div><i></i></div>`;
     L.marker([s.lat, s.lon], { icon: L.divIcon({ html, className: '', iconSize: [0, 0] }), title: `${s.name} AWS` })
       .bindPopup(() => awsPopup(s), { maxWidth: 290, autoPanPaddingTopLeft: L.point(10, 120) })
       .on('popupopen', e => { if(CFG.fcstUrl) fillForecast(e.popup.getElement()); })
