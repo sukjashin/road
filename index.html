@@ -647,6 +647,14 @@ async function playHls(video, url){
 function showFail(video){ video.replaceWith(Object.assign(document.createElement('div'), { className: 'novideo', textContent: '영상을 일시적으로 볼 수 없습니다' })); }
 // 국가교통정보센터(ITS) CCTV 응답을 그대로 넘겨받아도 읽는다: { response: { data: [{ cctvname, coordx, coordy, cctvurl }] } }
 function normCctv(j){
+  // 기상청 서버 중계(cctv.jsp·cctv.php)는 {its: ITS응답, ex: ITS응답}으로 준다 → 국도·고속도로를 합친다
+  if(j && !Array.isArray(j) && (j.its || j.ex)){
+    const part = (r, road) => normCctv(r).map((c, i) => ({ ...c, id: road + i, road: c.road || (road === 'ex' ? '고속도로' : '국도') }));
+    const list = [...part(j.its, 'its'), ...part(j.ex, 'ex')];
+    if(!list.length && (j.its?.error || j.ex?.error)) throw new Error(j.its?.error || j.ex?.error);
+    return list;
+  }
+  if(j?.error) throw new Error(j.error);
   const rows = Array.isArray(j) ? j : j?.response?.data ?? j?.data ?? [];
   return (Array.isArray(rows) ? rows : [rows]).map((c, i) => ({
     id: c.id ?? 'cctv' + i,

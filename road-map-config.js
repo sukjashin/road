@@ -17,12 +17,13 @@ window.ROAD_MAP_CONFIG = {
   // 지점 위치: 비워 두면 aws-stations.js(aws-stations.csv에서 만든 100개 지점)를 씀
   awsStations: [],
   awsRefreshMin: 10,   // 자동 갱신 주기(분): 1 또는 10
-  // CCTV: Cloudflare Workers에 올린 ITS 중계 주소 (cloudflare/cctv-worker.js, README 'CCTV 중계')
+  // CCTV: ITS 중계 주소 — 기상청 서버의 server/cctv.jsp(또는 .php), 또는 Cloudflare Workers(cloudflare/cctv-worker.js)
   //   예: 'https://road-cctv.○○.workers.dev'  — 비어 있으면 CCTV 버튼은 '준비 중'
   //   (VWorld LT_P_UTISCCTV는 방범용 CCTV 위치뿐이고 영상 주소가 없어 쓰지 않음)
   vworldKey: '',
   cctv: false,
-  cctvUrl: '',
+  // 기상청 서버(kma.go.kr)에 올렸으면 같은 폴더의 중계 파일을 쓴다. JSP 서버면 'cctv.jsp', PHP 서버면 'cctv.php'
+  cctvUrl: /(^|\.)kma\.go\.kr$/.test(location.hostname) ? 'cctv.jsp' : '',
   basemap: 'tiles',    // 'tiles' = 인터넷 지도(못 받으면 자동으로 내장 배경), 'vector' = 항상 내장 배경
   pressFrom: '2025.01.01',  // 이 날짜 이전 언론보도는 숨김
   sampleNotice: ''     // 예시 자료를 쓸 때 화면에 띄울 안내 문구
