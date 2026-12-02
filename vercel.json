@@ -1,8 +1,22 @@
 {
-  "regions": ["icn1"],
+  "regions": [
+    "icn1"
+  ],
   "functions": {
-    "api/obs.mjs": { "maxDuration": 120 },
-    "api/fcst.mjs": { "maxDuration": 30 },
-    "api/ultra.mjs": { "maxDuration": 30 }
-  }
+    "api/obs.mjs": {
+      "maxDuration": 120
+    },
+    "api/fcst.mjs": {
+      "maxDuration": 30
+    },
+    "api/ultra.mjs": {
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/road-map.html"
+    }
+  ]
 }
