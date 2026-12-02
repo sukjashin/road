@@ -44,12 +44,30 @@ function toItems(res){
 }
 
 /* ---------- 국가교통정보센터(ITS) ---------- */
+const why = e => [e.message, e.cause?.code, e.cause?.message].filter(Boolean).join(' / ');
+
+// 진단: 같은 서버에 여러 방식으로 접속해 보고 결과를 모은다 (인증키 값은 보여 주지 않음)
+async function itsProbe(){
+  const key = encodeURIComponent((process.env.ITS_KEY || '').trim());
+  const q = `cctvInfo?apiKey=${key}&type=its&cctvType=1&minX=126.7&maxX=127&minY=35&maxY=35.3&getType=json`;
+  const tries = ['https://openapi.its.go.kr:9443/', 'https://openapi.its.go.kr/', 'http://openapi.its.go.kr:9443/', 'http://openapi.its.go.kr/'];
+  return Promise.all(tries.map(async base => {
+    const t0 = Date.now();
+    try {
+      const r = await fetch(base + q, { signal: AbortSignal.timeout(12e3), redirect: 'manual' });
+      const text = await r.text();
+      return { base, status: r.status, ms: Date.now() - t0, head: text.slice(0, 160) };
+    } catch(e){ return { base, error: why(e), ms: Date.now() - t0 }; }
+  }));
+}
 const ITS = 'https://openapi.its.go.kr:9443/cctvInfo';
 async function its(type, [x1, y1, x2, y2]){
   const u = new URL(ITS);
   Object.entries({ apiKey: (process.env.ITS_KEY || '').trim(), type, cctvType: 1, minX: x1, maxX: x2, minY: y1, maxY: y2, getType: 'json' })
     .forEach(([k, v]) => u.searchParams.set(k, v));
-  const r = await fetch(u.toString(), { signal: AbortSignal.timeout(20e3) });
+  let r;
+  try { r = await fetch(u.toString(), { signal: AbortSignal.timeout(20e3) }); }
+  catch(e){ throw new Error(why(e)); }   // 연결 실패 원인(인증서·시간 초과 등)을 그대로 보여 준다
   const text = await r.text();
   let j; try { j = JSON.parse(text); } catch(e){ throw new Error(`ITS 응답을 읽을 수 없음 (HTTP ${r.status}): ${text.slice(0, 120)}`); }
   const res = j.response || j;
@@ -69,6 +87,7 @@ export async function GET(request){
   const bbox = box(sp);
   if(!bbox) return reply({ error: '지도를 조금 더 확대해 주세요' }, { status: 400 });
   if(process.env.ITS_KEY){
+    if(sp.has('diag') && sp.get('diag') === 'net') return reply({ source: 'ITS', probe: await itsProbe() }, { cdn: 0 });
     try {
       const [a, b] = await Promise.all([its('its', bbox), its('ex', bbox).catch(e => ({ rows: [], error: e.message }))]);
       if(sp.has('diag')) return reply({ source: 'ITS', its: { count: a.rows.length, fields: Object.keys(a.rows[0] || {}), sample: a.rows[0] || a.raw },
@@ -76,7 +95,10 @@ export async function GET(request){
       const items = [...a.rows.map((c, i) => itsItem(c, 'its', i)), ...b.rows.map((c, i) => itsItem(c, 'ex', i))]
         .filter(c => !isNaN(c.lat) && !isNaN(c.lon));
       return reply(items, { cdn: 120, swr: 300 });   // 영상 주소는 시간이 지나면 바뀔 수 있어 짧게 저장
-    } catch(e){ return reply({ error: e.message }, { status: 502 }); }
+    } catch(e){
+      if(sp.has('diag')) return reply({ source: 'ITS', error: e.message, probe: await itsProbe() }, { cdn: 0 });
+      return reply({ error: e.message }, { status: 502 });
+    }
   }
   if(!process.env.VWORLD_KEY) return reply({ error: 'ITS_KEY(또는 VWORLD_KEY) 환경변수가 없습니다' }, { status: 500 });
   try {
