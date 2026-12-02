@@ -3,7 +3,7 @@
 도로 기상 이동관측(노면온도) 결과를 보여주는 정적 웹 화면입니다.
 
 - `index.html` — 화물운전자용 새벽 결빙 안내 (사이트 첫 화면). 수치는 `driver-data.js`에서 읽음
-- `road-map.html` — 도로결빙 실시간 지도 (지도 전용, 목적지·국도번호·2025년 이후 언론보도). 기온·시정·CCTV는 `road-map-config.js`에 중계 서버 주소를 넣으면 켜짐. `road-map.html?demo`로 예시 화면 확인. AWS 자료는 CSV(`aws-sample.csv` 형식)나 JSON 파일·중계 서버 주소를 `awsUrl`에 넣으면 읽음. 지도 그림을 못 받으면 내장 배경(`basemap.js`)으로 바뀜
+- `road-map.html` — 도로결빙 실시간 지도 (지도 전용, 목적지·국도번호·2025년 이후 언론보도). 기온·시정·CCTV는 `road-map-config.js`에 중계 서버 주소를 넣으면 켜짐. `road-map.html?demo`로 예시 화면 확인. AWS 자료는 CSV(`aws-sample.csv` 형식)나 JSON 파일·중계 서버 주소를 `awsUrl`에 넣으면 읽음. 지도 그림을 못 받으면 내장 배경(`basemap.js`)으로 바뀜. 기상청 단기예보(기온·습도)는 `relay/` 중계 서버를 올리고 `fcstUrl`에 주소를 넣으면 켜짐(`relay/README.md`)
 - `map.html` — 관측 지도 (예전 첫 화면). 관측 경로 · 결빙위험 · 현장 제보
 - `analysis.html` — 상세 분석 화면 (지도 · 연간 분석 · 관측일별 위험구간 위치)
 - `meeting.html`, `road_icing_dashboard.html` — 예전 주소용, `map.html`로 넘겨줌

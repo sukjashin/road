@@ -83,6 +83,8 @@ a{color:var(--ice)}
 .aws-tag b em{font-style:normal;font-weight:700;font-size:11px;margin-left:4px;color:var(--caution)}
 .aws-tag b.plus em{color:#b45309}
 .z-low .aws-tag em{display:none}   /* 멀리서 볼 땐 기온만 */
+.z-far .aws-tag b{font-size:0;padding:6px;border-radius:50%}   /* 더 멀리서는 색 점만 (파랑=영하) */
+.z-far .aws-tag i{display:none}
 .aws-tag i{width:8px;height:8px;margin-top:2px;border-radius:50%;background:#fff;border:2px solid #0b1220}
 .cctv-ico{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#0b1220;border:2px solid var(--ice);font-size:15px;box-shadow:0 2px 6px rgba(0,0,0,.5)}
 
@@ -285,7 +287,7 @@ let me = null;
 map.on('locationfound', e => { if(me) me.remove(); me = L.circleMarker(e.latlng, { radius: 8, color: '#fff', weight: 3, fillColor: '#3b82f6', fillOpacity: 1 }).addTo(map).bindPopup('내 위치'); });
 map.on('locationerror', () => toast('위치를 확인할 수 없습니다. 위치 권한을 확인해 주세요.'));
 
-const zClass = () => map.getContainer().classList.toggle('z-low', map.getZoom() < 9);
+const zClass = () => { const c = map.getContainer().classList, z = map.getZoom(); c.toggle('z-low', z < 9); c.toggle('z-far', z < 10 && STATIONS.length > 30); };
 map.on('zoomend', zClass);
 
 /* ---------- 결빙 관측 구간 (장면 1) ---------- */
@@ -471,7 +473,7 @@ async function getJSON(url){
 }
 
 let awsData = [], awsTimer = 0;
-function spark(hist){
+function spark(hist, label = '최근 3시간 기온(파랑)·시정(주황) 변화'){
   const W = 260, H = 70, pad = 6;
   const line = (vals, color) => {
     const v = vals.filter(x => x != null); if(v.length < 2) return '';
@@ -479,11 +481,32 @@ function spark(hist){
     const pts = vals.map((x, i) => x == null ? null : `${(pad + i * (W - 2 * pad) / (vals.length - 1)).toFixed(1)},${(H - pad - (x - mn) / rg * (H - 2 * pad)).toFixed(1)}`).filter(Boolean);
     return `<polyline fill="none" stroke="${color}" stroke-width="2" points="${pts.join(' ')}"/>`;
   };
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 3시간 기온(파랑)·시정(주황) 변화">${line(hist.map(h => h.t), '#7dd3fc')}${line(hist.map(h => h.v), '#f5a524')}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">${line(hist.map(h => h.t), '#7dd3fc')}${line(hist.map(h => h.v), '#f5a524')}</svg>`;
 }
 const visTxt = m => m == null ? '—' : m >= 1000 ? (m / 1000).toFixed(1) + 'km' : Math.round(m) + 'm';
 const hm = iso => { const d = new Date(String(iso).replace(' ', 'T')); return isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+function fcstPopup(s){
+  const cold = s.temp != null && s.temp <= 0, wet = s.hum != null && s.hum >= 90;
+  return `<div class="card-pop"><div class="k">기상청 초단기실황 · 5km 격자</div><h3>${esc(s.name)}</h3>
+    <div class="two"><div><span class="k">기온</span><b style="color:${cold ? '#7dd3fc' : '#eef3fa'}">${s.temp == null ? '—' : T(s.temp)}</b></div>
+    <div><span class="k">습도</span><b>${s.hum == null ? '—' : Math.round(s.hum) + '%'}</b></div></div>
+    ${cold && wet ? '<p class="warn">영하 + 습도 90% 이상 · 서리·결빙 주의</p>' : ''}
+    <div class="fc" data-grid="${esc(s.grid)}"><p class="when">앞으로 6시간 예보 불러오는 중…</p></div>
+    <p class="when">${hm(s.time)} 기준 · 기상청 단기예보 · 시정은 이 자료에 없음</p></div>`;
+}
+async function fillForecast(el){
+  const box = el.querySelector('.fc'); if(!box || box.dataset.done) return;
+  box.dataset.done = '1';
+  try {
+    const rows = await getJSON(`${fcstBaseUrl()}/fcst?g=${box.dataset.grid}`);
+    if(!rows.length) throw new Error();
+    const ts = rows.map(r => r.t).filter(v => v != null);
+    box.innerHTML = spark(rows.map(r => ({ t: r.t, v: r.h })), '앞으로 6시간 기온(파랑)·습도(주황)')
+      + `<p class="when">예보 ${hm(rows[0].time)}~${hm(rows[rows.length - 1].time)} · 기온 ${T(Math.min(...ts))} ~ ${T(Math.max(...ts))}</p>`;
+  } catch(e){ box.innerHTML = '<p class="when">예보를 불러오지 못했습니다.</p>'; }
+}
 function awsPopup(s){
+  if(s.src === 'fcst') return fcstPopup(s);
   return `<div class="card-pop"><div class="k">AWS 관측${SAMPLE ? '<span class="demo-flag">예시 자료</span>' : ''}</div><h3>${esc(s.name)}</h3>
     <div class="two"><div><span class="k">기온</span><b style="color:${s.temp != null && s.temp <= 0 ? '#7dd3fc' : '#eef3fa'}">${s.temp == null ? '—' : T(s.temp)}</b></div>
     <div><span class="k">시정</span><b style="color:${s.vis != null && s.vis < 1000 ? '#f5a524' : '#eef3fa'}">${s.hasVis ? visTxt(s.vis) : '시정계 없음'}</b></div></div>
@@ -496,9 +519,37 @@ function drawAws(){
   awsData.forEach(s => {
     const html = `<div class="aws-tag"><b class="${s.temp != null && s.temp <= 0 ? 'minus' : 'plus'} num">${s.temp == null ? '—' : T(s.temp)}${s.hasVis && s.vis != null ? `<em>${visTxt(s.vis)}</em>` : ''}</b><i></i></div>`;
     L.marker([s.lat, s.lon], { icon: L.divIcon({ html, className: '', iconSize: [0, 0] }), title: `${s.name} AWS` })
-      .bindPopup(() => awsPopup(s), { maxWidth: 290 }).addTo(awsLayer);
+      .bindPopup(() => awsPopup(s), { maxWidth: 290, autoPanPaddingTopLeft: L.point(10, 120) })
+      .on('popupopen', e => { if(s.src === 'fcst') fillForecast(e.popup.getElement()); })
+      .addTo(awsLayer);
   });
 }
+/* 기상청 단기예보(격자) — 지점 위경도를 5km 격자(nx, ny)로 바꿔 중계 서버(CFG.fcstUrl)에 묻는다 */
+function toGrid(lat, lon){
+  const RE = 6371.00877 / 5.0, DEG = Math.PI / 180;
+  const s1 = 30 * DEG, s2 = 60 * DEG, olon = 126 * DEG, olat = 38 * DEG;
+  let sn = Math.tan(Math.PI * .25 + s2 * .5) / Math.tan(Math.PI * .25 + s1 * .5);
+  sn = Math.log(Math.cos(s1) / Math.cos(s2)) / Math.log(sn);
+  let sf = Math.tan(Math.PI * .25 + s1 * .5); sf = Math.pow(sf, sn) * Math.cos(s1) / sn;
+  let ro = Math.tan(Math.PI * .25 + olat * .5); ro = RE * sf / Math.pow(ro, sn);
+  let ra = Math.tan(Math.PI * .25 + lat * DEG * .5); ra = RE * sf / Math.pow(ra, sn);
+  let th = lon * DEG - olon;
+  if(th > Math.PI) th -= 2 * Math.PI; if(th < -Math.PI) th += 2 * Math.PI;
+  th *= sn;
+  return `${Math.floor(ra * Math.sin(th) + 43 + .5)},${Math.floor(ro - ra * Math.cos(th) + 136 + .5)}`;
+}
+const fcstBaseUrl = () => CFG.fcstUrl.replace(/\/+$/, '');
+async function loadGridWeather(){
+  const grids = [...new Set(STATIONS.map(s => s.grid || (s.grid = toGrid(s.lat, s.lon))))];
+  const size = CFG.fcstChunk || 15, got = {};
+  const parts = [];
+  for(let i = 0; i < grids.length; i += size) parts.push(grids.slice(i, i + size));
+  await Promise.all(parts.map(async g => Object.assign(got, await getJSON(`${fcstBaseUrl()}/ultra?g=${g.join(';')}`))));
+  const errs = Object.values(got).filter(v => v && v.error);
+  if(errs.length === Object.keys(got).length) throw new Error(errs[0]?.error || '자료 없음');
+  return STATIONS.map(s => { const v = got[s.grid]; return v && !v.error ? { ...s, temp: v.temp, hum: v.hum, time: v.time, vis: null, hasVis: false, grid: s.grid, src: 'fcst' } : null; }).filter(Boolean);
+}
+
 /* API 연결 전: 지점 위치만 표시 */
 function drawStationsOnly(){
   awsLayer.clearLayers();
@@ -513,6 +564,7 @@ function drawStationsOnly(){
 }
 async function loadAws(){
   try {
+    if(!CFG.awsUrl && CFG.fcstUrl){ awsData = await loadGridWeather(); drawAws(); stamp(); return; }
     if(!CFG.awsUrl && !DEMO){ drawStationsOnly(); toast(`AWS 지점 ${STATIONS.length}곳 위치입니다. 기온·시정은 API 연결 후 표시됩니다.`); return; }
     if(DEMO && !CFG.awsUrl) awsData = demoAws();
     else {
@@ -521,7 +573,7 @@ async function loadAws(){
       awsData = parseAws(await r.text(), STATIONS);
     }
     drawAws(); stamp();
-  } catch(e){ toast('기온·시정 자료를 받지 못했습니다. 잠시 후 다시 시도합니다.'); }
+  } catch(e){ toast(`기온·시정 자료를 받지 못했습니다${e && e.message && !/^\d+$/.test(e.message) ? ` (${e.message})` : ''}. 잠시 후 다시 시도합니다.`); }
 }
 
 function cctvPopup(c){
@@ -579,9 +631,9 @@ map.on('moveend', () => { if(map.hasLayer(cctvLayer) && !DEMO){ clearTimeout(cct
 /* ② 레이어 켜기/끄기 */
 document.querySelectorAll('.layer').forEach(b => {
   const key = b.dataset.layer;
-  const ready = key === 'ice' || DEMO || !!(key === 'aws' ? (CFG.awsUrl || STATIONS.length) : CFG.cctvUrl);
+  const ready = key === 'ice' || DEMO || !!(key === 'aws' ? (CFG.awsUrl || CFG.fcstUrl || STATIONS.length) : CFG.cctvUrl);
   if(!ready) b.insertAdjacentHTML('beforeend', '<small>준비 중</small>');
-  else if(key === 'aws' && !CFG.awsUrl && !DEMO) b.insertAdjacentHTML('beforeend', '<small>위치만</small>');
+  else if(key === 'aws' && !CFG.awsUrl && !CFG.fcstUrl && !DEMO) b.insertAdjacentHTML('beforeend', '<small>위치만</small>');
   b.addEventListener('click', () => {
     if(!ready){ toast(key === 'aws' ? '기온·시정은 기상청 인증키 신청 후 연결됩니다.' : 'CCTV는 국가교통정보센터 인증키 신청 후 연결됩니다.'); return; }
     const on = b.getAttribute('aria-pressed') !== 'true';
@@ -589,7 +641,7 @@ document.querySelectorAll('.layer').forEach(b => {
     const layer = LAYERS[key];
     if(on){
       layer.addTo(map);
-      if(key === 'aws'){ loadAws(); clearInterval(awsTimer); if(!DEMO && CFG.awsUrl) awsTimer = setInterval(loadAws, (CFG.awsRefreshMin || 10) * 60000); }
+      if(key === 'aws'){ loadAws(); clearInterval(awsTimer); if(!DEMO && (CFG.awsUrl || CFG.fcstUrl)) awsTimer = setInterval(loadAws, (CFG.awsRefreshMin || 10) * 60000); }
       if(key === 'cctv'){ if(!awsData.length && (DEMO || CFG.awsUrl)) loadAws(); loadCctv(); }
     } else {
       map.removeLayer(layer);
