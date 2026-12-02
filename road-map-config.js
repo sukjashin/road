@@ -1,6 +1,6 @@
-// road-map.html 실시간 자료 설정.
+// 실시간 지도(index.html) 설정.
 // 인증키는 여기에 넣지 마세요(공개 사이트라 누구나 볼 수 있음). 키를 숨겨 주는 중계 서버 주소나, 저장소에 올린 자료 파일 이름만 넣습니다.
-// 주소가 비어 있으면 해당 버튼은 '준비 중'으로 표시됩니다. 화면만 미리 보려면 road-map.html?demo 로 여세요.
+// 주소가 비어 있으면 해당 버튼은 '준비 중'으로 표시됩니다. 화면만 미리 보려면 index.html?demo 로 여세요.
 window.ROAD_MAP_CONFIG = {
   // Vercel에 올린 사이트 주소. 예: 'https://road-map.vercel.app'
   //   사이트를 Vercel 주소(*.vercel.app)로 열면 비워 둬도 자동으로 같은 곳의 /api를 씁니다.
