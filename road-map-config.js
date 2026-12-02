@@ -3,9 +3,9 @@
 // 주소가 비어 있으면 해당 버튼은 '준비 중'으로 표시됩니다. 화면만 미리 보려면 index.html?demo 로 여세요.
 window.ROAD_MAP_CONFIG = {
   // Vercel에 올린 사이트 주소. 예: 'https://road-map.vercel.app'
-  //   사이트를 Vercel 주소(*.vercel.app)로 열면 비워 둬도 자동으로 같은 곳의 /api를 씁니다.
-  //   GitHub Pages에서 열 때만 이 주소가 필요합니다.
-  apiBase: '',
+  //   사이트를 Vercel 주소(*.vercel.app)로 열면 같은 곳의 /api를 씁니다.
+  //   다른 곳(기상청 서버·GitHub Pages 등)에서 열면 이 주소의 /api를 씁니다. Vercel의 ALLOW_ORIGIN은 비워 두세요(모든 사이트 허용).
+  apiBase: 'https://road-murex.vercel.app',   // 기상청 서버 등 다른 곳에 올려도 기온·시정은 Vercel 중계를 씀
   // (직접 지정할 때) 기온·습도·시정 실측 주소. 비워 두면 apiBase + '/api/obs'
   //   파일(예: 'aws-latest.csv')도 됩니다. JSON·CSV·공백 구분 표 모두 읽습니다.
   //   표 머리글 예: 지점,지점명,위도,경도,시각,기온,시정   (기상청 이름 STN,TM,TA,VIS,LAT,LON 도 됨)
