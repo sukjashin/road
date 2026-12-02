@@ -1,7 +1,7 @@
-// GET /api/cctv?minX=126.7&minY=35.0&maxX=127.0&maxY=35.3 — 지도에 보이는 범위의 도로 CCTV (VWorld 2D 데이터 API)
-// 환경변수: VWORLD_KEY(VWorld 인증키), VWORLD_DOMAIN(키를 발급받을 때 등록한 서비스 주소, 예: https://road-murex.vercel.app)
-//           VWORLD_CCTV_DATA(선택, 데이터 코드 — 기본 LT_P_UTISCCTV)
-// GET /api/cctv?diag=1 — VWorld 응답 상태와 첫 자료의 항목 이름을 보여 준다 (인증키 값은 보여 주지 않음)
+// GET /api/cctv?minX=126.7&minY=35.0&maxX=127.0&maxY=35.3 — 지도에 보이는 범위의 도로 CCTV
+//   1순위 ITS_KEY가 있으면 국가교통정보센터(ITS) CCTV 정보: 국도(its) + 고속도로(ex), 실시간 영상(HLS) 주소 포함
+//   2순위 VWORLD_KEY가 있으면 VWorld 2D 데이터 API (VWORLD_DOMAIN, VWORLD_CCTV_DATA)
+// GET /api/cctv?diag=1 — 응답 상태와 첫 자료의 항목 이름을 보여 준다 (인증키 값은 보여 주지 않음)
 import { reply } from './_lib/kma.mjs';
 
 const API = 'https://api.vworld.kr/req/data';
@@ -43,11 +43,42 @@ function toItems(res){
   }).filter(c => !isNaN(c.lat) && !isNaN(c.lon));
 }
 
+/* ---------- 국가교통정보센터(ITS) ---------- */
+const ITS = 'https://openapi.its.go.kr:9443/cctvInfo';
+async function its(type, [x1, y1, x2, y2]){
+  const u = new URL(ITS);
+  Object.entries({ apiKey: (process.env.ITS_KEY || '').trim(), type, cctvType: 1, minX: x1, maxX: x2, minY: y1, maxY: y2, getType: 'json' })
+    .forEach(([k, v]) => u.searchParams.set(k, v));
+  const r = await fetch(u.toString(), { signal: AbortSignal.timeout(20e3) });
+  const text = await r.text();
+  let j; try { j = JSON.parse(text); } catch(e){ throw new Error(`ITS 응답을 읽을 수 없음 (HTTP ${r.status}): ${text.slice(0, 120)}`); }
+  const res = j.response || j;
+  const rows = res.data ?? [];
+  return { raw: res, rows: Array.isArray(rows) ? rows : [rows] };
+}
+const itsItem = (c, type, i) => ({
+  id: `${type}-${pick(c, ['roadsectionid']) || ''}-${i}`,
+  name: pick(c, ['cctvname']) || 'CCTV',
+  lat: +pick(c, ['coordy']), lon: +pick(c, ['coordx']),
+  road: type === 'ex' ? '고속도로' : '국도',
+  url: pick(c, ['cctvurl']) || ''
+});
+
 export async function GET(request){
-  if(!process.env.VWORLD_KEY) return reply({ error: 'VWORLD_KEY 환경변수가 없습니다' }, { status: 500 });
   const sp = new URL(request.url).searchParams;
   const bbox = box(sp);
   if(!bbox) return reply({ error: '지도를 조금 더 확대해 주세요' }, { status: 400 });
+  if(process.env.ITS_KEY){
+    try {
+      const [a, b] = await Promise.all([its('its', bbox), its('ex', bbox).catch(e => ({ rows: [], error: e.message }))]);
+      if(sp.has('diag')) return reply({ source: 'ITS', its: { count: a.rows.length, fields: Object.keys(a.rows[0] || {}), sample: a.rows[0] || a.raw },
+        ex: { count: b.rows.length, error: b.error, sample: b.rows[0] || null } }, { cdn: 0 });
+      const items = [...a.rows.map((c, i) => itsItem(c, 'its', i)), ...b.rows.map((c, i) => itsItem(c, 'ex', i))]
+        .filter(c => !isNaN(c.lat) && !isNaN(c.lon));
+      return reply(items, { cdn: 120, swr: 300 });   // 영상 주소는 시간이 지나면 바뀔 수 있어 짧게 저장
+    } catch(e){ return reply({ error: e.message }, { status: 502 }); }
+  }
+  if(!process.env.VWORLD_KEY) return reply({ error: 'ITS_KEY(또는 VWORLD_KEY) 환경변수가 없습니다' }, { status: 500 });
   try {
     const res = await vworld(bbox);
     if(sp.has('diag')){

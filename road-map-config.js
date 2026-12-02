@@ -17,8 +17,8 @@ window.ROAD_MAP_CONFIG = {
   // 지점 위치: 비워 두면 aws-stations.js(aws-stations.csv에서 만든 100개 지점)를 씀
   awsStations: [],
   awsRefreshMin: 10,   // 자동 갱신 주기(분): 1 또는 10
-  // CCTV: Vercel 환경변수 VWORLD_KEY·VWORLD_DOMAIN을 넣은 뒤 true로 바꾸면 apiBase + '/api/cctv'를 씀 (VWorld 2D 데이터 API)
-  cctv: false,
+  // CCTV: apiBase + '/api/cctv' 사용 (Vercel 환경변수 ITS_KEY — 국가교통정보센터. 없으면 VWORLD_KEY)
+  cctv: true,
   cctvUrl: '',         // (직접 지정할 때) CCTV 주소 → [{ id, name, lat, lon, road, url(HLS 영상 주소) }]
   basemap: 'tiles',    // 'tiles' = 인터넷 지도(못 받으면 자동으로 내장 배경), 'vector' = 항상 내장 배경
   pressFrom: '2025.01.01',  // 이 날짜 이전 언론보도는 숨김
