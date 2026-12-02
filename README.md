@@ -19,7 +19,17 @@
 | `/api/ultra?g=59,75;58,74` | 격자 현재 기온·습도 (초단기실황, 보조) | `DATA_GO_KR_KEY` |
 | `/api/cctv?minX=…&minY=…&maxX=…&maxY=…` | 지도에 보이는 범위의 국도·고속도로 CCTV (국가교통정보센터 ITS, 없으면 VWorld) | `ITS_KEY` (또는 `VWORLD_KEY`, `VWORLD_DOMAIN`) |
 
-**CCTV는 휴대폰 브라우저가 VWorld에 직접 요청합니다.** VWorld·ITS 서버가 Vercel 같은 클라우드 서버의 접속을 막기 때문입니다. `road-map-config.js`의 `vworldKey`에 VWorld 인증키를 넣습니다. 이 키는 발급할 때 등록한 사이트 주소에서만 동작하므로 공개 파일에 넣어도 됩니다. 다른 인증키는 절대 넣지 마세요.
+### CCTV 중계 (Cloudflare Workers)
+
+ITS(국가교통정보센터)와 VWorld는 Vercel 같은 클라우드 서버의 접속을 막습니다(진단 결과: 연결 시간 초과). 그래서 ITS CCTV 중계만 Cloudflare Workers에 맡깁니다. VWorld의 `LT_P_UTISCCTV`는 방범용 CCTV 위치만 있고 영상 주소가 없어서 쓰지 않습니다.
+
+1. dash.cloudflare.com에 가입하고 **Workers & Pages → Create → Create Worker**를 누릅니다. 이름을 `road-cctv`로 정하고 **Deploy**합니다.
+2. **Edit code**에서 `cloudflare/cctv-worker.js` 내용을 통째로 붙여 넣고 **Deploy**합니다.
+3. **Settings → Variables and Secrets**에 다음을 넣습니다.
+   - `ITS_KEY`: Secret
+   - `ALLOW_ORIGIN`: Text, `https://road-murex.vercel.app`
+4. `https://road-cctv.<계정>.workers.dev/?diag=1`을 열어 `"ok": true`와 CCTV 개수가 나오는지 봅니다.
+5. `road-map-config.js`의 `cctvUrl`에 Worker 주소를 넣습니다.
 
 진단: `/api/obs?diag=1`, `/api/cctv?diag=1`은 외부 API에 실제로 요청해서 응답 상태와 걸린 시간, 항목 이름을 보여 줍니다. 인증키 값은 보여 주지 않습니다.
 

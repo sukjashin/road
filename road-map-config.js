@@ -17,13 +17,12 @@ window.ROAD_MAP_CONFIG = {
   // 지점 위치: 비워 두면 aws-stations.js(aws-stations.csv에서 만든 100개 지점)를 씀
   awsStations: [],
   awsRefreshMin: 10,   // 자동 갱신 주기(분): 1 또는 10
-  // CCTV (1순위): VWorld 인증키. 휴대폰 브라우저가 VWorld에 직접 요청한다.
-  //   VWorld 키는 발급 때 등록한 사이트 주소에서만 동작하므로 이 파일에 넣어도 된다(다른 키는 넣지 말 것).
-  vworldKey: '360546E3-8F4A-48F1-ABC6-7343345593F4',   // 개발키, 2027-06-02 만료 — 만료 전에 연장 신청
-  vworldDomain: 'https://road-murex.vercel.app/',      // VWorld에 등록한 서비스 URL과 똑같이
-  // CCTV (2순위): apiBase + '/api/cctv' (Vercel 환경변수 ITS_KEY·VWORLD_KEY). 공공 서버가 클라우드 접속을 막아 지금은 안 됨
+  // CCTV: Cloudflare Workers에 올린 ITS 중계 주소 (cloudflare/cctv-worker.js, README 'CCTV 중계')
+  //   예: 'https://road-cctv.○○.workers.dev'  — 비어 있으면 CCTV 버튼은 '준비 중'
+  //   (VWorld LT_P_UTISCCTV는 방범용 CCTV 위치뿐이고 영상 주소가 없어 쓰지 않음)
+  vworldKey: '',
   cctv: false,
-  cctvUrl: '',         // (직접 지정할 때) CCTV 주소 → [{ id, name, lat, lon, road, url(HLS 영상 주소) }]
+  cctvUrl: '',
   basemap: 'tiles',    // 'tiles' = 인터넷 지도(못 받으면 자동으로 내장 배경), 'vector' = 항상 내장 배경
   pressFrom: '2025.01.01',  // 이 날짜 이전 언론보도는 숨김
   sampleNotice: ''     // 예시 자료를 쓸 때 화면에 띄울 안내 문구
