@@ -13,10 +13,11 @@
       "maxDuration": 30
     }
   },
-  "rewrites": [
+  "redirects": [
     {
       "source": "/",
-      "destination": "/road-map.html"
+      "destination": "/road-map.html",
+      "permanent": false
     }
   ]
 }

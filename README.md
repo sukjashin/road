@@ -28,7 +28,7 @@
 4. 배포가 끝나면 `https://<프로젝트>.vercel.app/api/obs`를 열어 봅니다.
    - 처음에는 1~2분 걸릴 수 있습니다.
    - 지점별 `temp`, `hum`, `vis`가 나오면 성공입니다.
-5. `https://<프로젝트>.vercel.app/` 첫 화면이 바로 실시간 지도입니다(`vercel.json`에서 `/`를 `road-map.html`로 연결). 운전자 안내 화면은 `/index.html`에 있습니다.
+5. `https://<프로젝트>.vercel.app/` 첫 화면이 바로 실시간 지도입니다(`vercel.json`에서 `/`로 들어오면 `road-map.html`로 넘겨줌). 운전자 안내 화면은 `/index.html`에 있습니다.
    - GitHub Pages 주소에서도 쓰려면 `road-map-config.js`의 `apiBase`에 Vercel 주소를 넣습니다.
 
 동작 방식
