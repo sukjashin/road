@@ -258,6 +258,13 @@ a{color:var(--ice)}
 .home-band .bi{font-size:20px}
 .home-band b{color:#fff;text-decoration:underline;text-decoration-color:rgba(255,255,255,.6);text-underline-offset:3px}
 .home-band .go{margin-left:auto;color:#fff;font-size:13px;font-weight:800;white-space:nowrap}
+.home-band.wrn-on{background:#fff;color:#c0262d;border-color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+.home-band.wrn-on b,.home-band.wrn-on .go{color:#c0262d}
+.home-band.wrn-pre{background:#fff7e6;color:#8a5300;border-color:#ffe3a8}
+.home-band.wrn-pre b,.home-band.wrn-pre .go{color:#8a5300}
+.home-band small{display:block;font-size:12px;opacity:.85;margin-top:2px}
+.info-wrn{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:14px;background:#fff;border:1px solid #dbe6f3;font-size:14px}
+.info-wrn b{color:#c0262d}
 .home-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .home-actions button{min-height:50px;border-radius:14px;border:1px solid var(--glass-line);background:var(--glass);color:#fff;font:inherit;font-size:15px;font-weight:800;cursor:pointer}
 .home-actions button.pri{background:#fff;border-color:#fff;color:var(--sky1)}
@@ -352,8 +359,8 @@ a{color:var(--ice)}
       <div><span>지금 기온</span><b class="num" id="homeTemp">—</b><small id="homeTempAt"></small></div>
       <div><span>가시거리</span><b class="num" id="homeVis">—</b><small id="homeVisAt"></small></div>
     </div>
-    <a class="home-band" href="https://www.weather.go.kr/w/special-report/overall.do" target="_blank" rel="noopener">
-      <span class="bi">⚠</span><span>기상특보 확인하기</span><span class="go">날씨누리 ↗</span>
+    <a class="home-band" id="homeWrn" href="https://www.weather.go.kr/w/special-report/overall.do" target="_blank" rel="noopener">
+      <span class="bi">⚠</span><span>기상특보 확인 중…</span><span class="go">날씨누리 ↗</span>
     </a>
     <button type="button" class="home-band" id="homeHot" style="text-align:left;font:inherit;cursor:pointer"></button>
     <div class="nav-box"><h3 id="homeNavTitle">🧭 내비로 길안내</h3><div id="homeNav"></div><p class="nav-note" id="homeNavNote"></p></div>
@@ -368,6 +375,7 @@ a{color:var(--ice)}
 <section class="view" id="infoView" aria-label="특보·안내" hidden>
   <div class="view-in">
     <h2 style="margin:0;font-size:20px">특보·안내</h2>
+    <div class="info-wrn" id="infoWrn">전남광주 기상특보 확인 중…</div>
     <div class="info-list">
       <a href="https://www.weather.go.kr/w/special-report/overall.do" target="_blank" rel="noopener"><span class="bi">⚠</span><span>기상특보<small>대설·한파·강풍·안개 특보 (기상청 날씨누리)</small></span></a>
       <a href="https://www.roadplus.co.kr" target="_blank" rel="noopener"><span class="bi">🚚</span><span>로드플러스<small>고속도로 실시간 교통·제설 정보 (한국도로공사)</small></span></a>
@@ -999,6 +1007,78 @@ async function routeForecast(pts, when){
     return temps.length ? Math.min(...temps) : null;
   } catch(e){ return null; }
 }
+/* ---------- 기상특보: 내 길이 지나는 시군에 특보가 있으면 홈에 띄운다 ---------- */
+// 특보구역(전남광주통합시 L118xxxx) 시군 중심 — 경로 위 지점과 가까운 시군을 '지나는 시군'으로 본다
+const WRN_AREAS = [
+  ['L11801', '광주', 35.155, 126.850], ['L11802', '담양', 35.321, 126.988], ['L11803', '장성', 35.302, 126.785], ['L11804', '화순', 35.064, 126.987],
+  ['L11805', '보성', 34.771, 127.080], ['L11806', '여수', 34.760, 127.662], ['L11807', '광양', 34.940, 127.696], ['L11808', '순천', 34.950, 127.487],
+  ['L11809', '장흥', 34.682, 126.907], ['L11810', '강진', 34.642, 126.767], ['L11811', '영암', 34.800, 126.697], ['L11812', '함평', 35.066, 126.517],
+  ['L11813', '목포', 34.812, 126.392], ['L11815', '진도', 34.487, 126.264], ['L11817', '영광', 35.277, 126.512], ['L11818', '나주', 35.016, 126.711],
+  ['L11819', '곡성', 35.282, 127.292], ['L11820', '구례', 35.202, 127.463], ['L11821', '고흥', 34.611, 127.285], ['L11822', '해남', 34.573, 126.599],
+  ['L11823', '완도', 34.311, 126.755], ['L11824', '무안', 34.990, 126.481]
+];
+// 예비특보 발효시각의 '시분'은 시간대를 뜻한다 (기상청 특보현황 설명)
+const WRN_SLOT = { '0259': '새벽', '0559': '새벽', '0859': '아침', '1159': '오전', '1459': '낮', '1759': '늦은 오후', '2059': '저녁', '2359': '밤', '1158': '오전', '1758': '오후', '0558': '새벽', '2358': '밤', '1458': '오후' };
+const WRN_ICON = { 대설: '❄', 한파: '🥶', 강풍: '💨', 호우: '🌧', 태풍: '🌀', 건조: '🔥', 폭염: '☀', 황사: '🌫', 풍랑: '🌊' };
+let wrnCache = null;
+async function loadWarnings(){
+  if(wrnCache && Date.now() - wrnCache.at < 5 * 60000) return wrnCache.items;
+  if(!CFG.fcstUrl) return null;
+  try {
+    const j = await getJSON(`${CFG.fcstUrl.replace(/\/+$/, '')}/wrn`);
+    if(!Array.isArray(j.items)) return null;
+    wrnCache = { at: Date.now(), items: j.items.filter(w => w.cmd !== '해제') };
+    return wrnCache.items;
+  } catch(e){ return null; }
+}
+const wrnName = w => w.lvl === '예비' ? `${w.wrn} 예비특보` : `${w.wrn}${w.lvl}보`;   // 대설주의보·한파경보
+function wrnWhen(w){
+  const t = String(w.tmEf), d = new Date(), day = +t.slice(6, 8);
+  const dayTxt = day === d.getDate() ? '오늘' : day === new Date(d.getTime() + 864e5).getDate() ? '내일' : `${day}일`;
+  if(w.lvl === '예비') return `${dayTxt} ${WRN_SLOT[t.slice(8, 12)] || ''}부터`.replace('  ', ' ');
+  return `${dayTxt} ${+t.slice(8, 10)}시 발효` + (w.ed ? ` · 해제예고 ${w.ed}` : '');
+}
+// 경로가 지나는 시군 코드(앞 6자리)
+function routeAreas(pts){
+  const set = new Set();
+  pts.forEach((n, i) => {
+    if(i % 3 && i !== pts.length - 1) return;
+    let best = null, bd = 1e9;
+    WRN_AREAS.forEach(a => { const d = km(n.lat, n.lon, a[2], a[3]); if(d < bd){ bd = d; best = a; } if(d < 8) set.add(a[0]); });
+    set.add(best[0]);
+  });
+  return set;
+}
+function renderWarnings(items, pts){
+  const el = $('#homeWrn');
+  if(!el) return;
+  if(items == null){ el.className = 'home-band'; el.innerHTML = '<span class="bi">⚠</span><span>기상특보 확인하기</span><span class="go">날씨누리 ↗</span>'; return null; }
+  const areas = routeAreas(pts);
+  const mine = items.filter(w => w.reg === 'L1180000' || areas.has(w.reg.slice(0, 6)));
+  const name = w => w.reg === 'L1180000' ? '전남광주 전역' : (WRN_AREAS.find(a => a[0] === w.reg.slice(0, 6)) || [, w.name])[1];
+  const group = list => { const m = new Map(); list.forEach(w => { const k = wrnName(w); if(!m.has(k)) m.set(k, { w, at: new Set() }); m.get(k).at.add(name(w)); }); return [...m.values()]; };
+  if(mine.length){
+    const g = group(mine), on = g.filter(x => x.w.lvl !== '예비'), top = (on[0] || g[0]);
+    el.className = 'home-band ' + (on.length ? 'wrn-on' : 'wrn-pre');
+    const pre = g.filter(x => x.w.lvl === '예비'), names = l => l.map(x => esc(wrnName(x.w))).join(', ');
+    el.innerHTML = `<span class="bi">${WRN_ICON[top.w.wrn] || '⚠'}</span><span>내 길에 `
+      + (on.length ? `<b>${names(on)}</b> 발효 중${pre.length ? ` · ${names(pre)}` : ''}` : `<b>${names(pre)}</b> 예고`)
+      + `<small>${g.map(x => `${esc([...x.at].join('·'))} · ${esc(wrnWhen(x.w))}`).join('<br>')}</small></span><span class="go">날씨누리 ↗</span>`;
+    return on.length ? g.filter(x => x.w.lvl !== '예비') : null;
+  }
+  const other = items.filter(w => /^L118/.test(w.reg));
+  el.className = 'home-band';
+  el.innerHTML = `<span class="bi">✅</span><span>내 길에 기상특보 없음${other.length ? `<small>다른 지역: ${esc(group(other).map(x => `${[...x.at].join('·')} ${wrnName(x.w)}`).join(', '))}</small>` : ''}</span><span class="go">날씨누리 ↗</span>`;
+  return null;
+}
+async function renderInfoWarnings(){
+  const box = $('#infoWrn'); if(!box) return;
+  const items = await loadWarnings();
+  if(items == null){ box.textContent = '특보 정보를 받지 못했어요. 아래 날씨누리에서 확인해 주세요.'; return; }
+  const land = items.filter(w => /^L118/.test(w.reg));
+  if(!land.length){ box.innerHTML = '✅ 지금 전남광주에 발효 중이거나 예고된 육상 특보가 없어요.'; return; }
+  box.innerHTML = '<div style="font-weight:800">지금 전남광주 기상특보</div>' + land.map(w => `<div>${WRN_ICON[w.wrn] || '⚠'} <b>${esc(wrnName(w))}</b> ${esc(w.name)} · ${esc(wrnWhen(w))}</div>`).join('');
+}
 async function renderHome(){
   const { fi, ti, when } = trip;
   const [fn] = ROUTE_PLACES[fi], [tn] = ROUTE_PLACES[ti];
@@ -1010,7 +1090,8 @@ async function renderHome(){
   $('#homeNavTitle').textContent = `🧭 내비로 길안내 (도착: ${tn})`;
   $('#homeNav').innerHTML = navButtons(ti); $('#homeNavNote').textContent = NAV_NOTE;
   $('#homeHot').innerHTML = `<span class="bi">❄</span><span>${esc(fn)} → ${esc(tn)} 약 ${Math.round(st.total)}km${st.hots.length ? ` · 해마다 어는 곳 <b>${st.hots.length}곳</b>` : ''}</span><span class="go">지도에서 보기 ›</span>`;
-  const [ok, fc] = await Promise.all([ensureObs(), routeForecast(st.pts, when)]);
+  const [ok, fc, wrns] = await Promise.all([ensureObs(), routeForecast(st.pts, when), loadWarnings()]);
+  const wrnOn = renderWarnings(wrns, st.pts);
   const aws = ok ? awsData.filter(s => s.temp != null && st.near(s.lat, s.lon, 5)) : [];
   const coldest = aws.reduce((b, s) => !b || s.temp < b.temp ? s : b, null);
   const foggy = aws.filter(s => s.hasVis && s.vis != null).reduce((b, s) => !b || s.vis < b.vis ? s : b, null);
@@ -1028,6 +1109,10 @@ async function renderHome(){
   else if(fc == null && !night){ level = 'none'; badge = '● 낮에는 녹아요'; text = '출발 시각을 골라 그 시각의 노면을 확인하세요.'; }
   else { level = 'safe'; badge = `● ${whenLabel} 결빙 걱정 적어요`; text = '그래도 다리 위와 그늘진 곳은 조심하세요.'; }
   if(foggy && foggy.vis < 1000) text += ' 안개로 앞이 잘 안 보이는 곳이 있어요.';
+  if(wrnOn && wrnOn.some(x => /대설|한파/.test(x.w.wrn))){
+    text = `${wrnOn.map(x => wrnName(x.w)).join('·')} 발효 중이에요. ` + text;
+    if(level === 'safe' || level === 'none'){ level = 'caution'; badge = `● ${wrnOn.map(x => wrnName(x.w)).join('·')} 발효 중`; }
+  }
   lv.className = 'home-level lv-' + level; lv.textContent = badge; sub.textContent = text;
   $('#homeHist').textContent = st.dangerPct == null ? '이 길은 새벽 관측 기록이 없어요.'
     : `📋 기록: 추운 날 새벽에 관측차량이 달렸을 때 이 길의 ${st.dangerPct}%가 얼어 있었어요.`;
@@ -1073,6 +1158,7 @@ function setTab(name){
   $('#homeView').hidden = name !== 'home';
   $('#infoView').hidden = name !== 'info';
   if(name === 'home' && trip) renderHome();
+  if(name === 'info') renderInfoWarnings();
   if(['map', 'route'].includes(name)) setTimeout(() => map.invalidateSize(), 50);
   const sheet = $('#sheet');
   if(name === 'route'){
