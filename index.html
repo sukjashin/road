@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>도로결빙 실시간 지도</title>
-<meta name="description" content="지도 하나에 결빙 관측 구간 · CCTV · AWS 기온·시정 · 국도별 목적지를 모아 보는 화면">
+<meta name="description" content="지도 하나에 결빙 관측 구간 · AWS 기온·습도·시정 · 국도별 목적지를 모아 보는 화면">
 <meta name="theme-color" content="#0b1220">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -106,9 +106,8 @@ a{color:var(--ice)}
 .legend i.dot{width:7px;height:7px;border-radius:50%;margin:0 5px}
 .legend i.dia{width:7px;height:7px;border-radius:1px;transform:rotate(45deg);margin:0 5px}
 .legend .aws-only.sub{padding-left:4px;color:var(--sub);font-weight:600}
-.cctv-ico{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#0b1220;border:2px solid var(--ice);font-size:15px;box-shadow:0 2px 6px rgba(0,0,0,.5)}
 
-/* 팝업 카드 (AWS · CCTV) */
+/* 팝업 카드 (AWS) */
 .card-pop .k{font-size:12px;color:var(--muted)}
 .card-pop h3{margin:2px 0 8px;font-size:17px;font-weight:800}
 .card-pop .two{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -119,8 +118,6 @@ a{color:var(--ice)}
 .card-pop .warn{margin:8px 0 0;color:var(--caution);font-weight:700;font-size:13px}
 .card-pop .when{margin:6px 0 0;color:var(--muted);font-size:12px}
 .card-pop svg{display:block;width:100%;height:70px;margin-top:8px}
-.card-pop video{display:block;width:100%;aspect-ratio:16/9;border-radius:8px;background:#000}
-.card-pop .novideo{display:grid;place-items:center;aspect-ratio:16/9;border-radius:8px;background:#15213a;color:var(--sub);font-size:13px;text-align:center;padding:8px}
 .demo-flag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;background:rgba(245,165,36,.2);color:var(--caution);font-size:11px;font-weight:800}
 
 /* ④ 목적지 목록 — 휴대폰: 아래 시트 / PC: 왼쪽 패널 */
@@ -196,7 +193,7 @@ a{color:var(--ice)}
 :root{--tab:62px}
 #map{bottom:calc(var(--tab) + env(safe-area-inset-bottom))}
 .sheet{bottom:calc(var(--tab) + env(safe-area-inset-bottom));padding-bottom:0}
-.tabbar{position:fixed;z-index:1150;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);
+.tabbar{position:fixed;z-index:1150;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);
   height:calc(var(--tab) + env(safe-area-inset-bottom));padding:0 max(4px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px,env(safe-area-inset-left));
   background:rgba(11,18,32,.97);border-top:1px solid var(--line);backdrop-filter:blur(10px)}
 .tabbar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;background:none;color:var(--muted);font:inherit;font-size:11.5px;font-weight:700;cursor:pointer}
@@ -243,7 +240,7 @@ a{color:var(--ice)}
 @media (min-width:900px){
   :root{--tab:0px}
   .tabbar{top:calc(env(safe-area-inset-top) + 8px);bottom:auto;left:50%;right:auto;transform:translateX(-50%);height:40px;padding:0;
-    grid-template-columns:repeat(5,auto);gap:4px;background:none;border:0;backdrop-filter:none}
+    grid-template-columns:repeat(4,auto);gap:4px;background:none;border:0;backdrop-filter:none}
   .tabbar button{flex-direction:row;gap:6px;padding:0 14px;border-radius:999px;font-size:14px}
   .tabbar button .ic{font-size:16px}
   .tabbar button[aria-current=page]{background:#1a2846}
@@ -265,7 +262,6 @@ a{color:var(--ice)}
 
 <nav class="layers" aria-label="지도에 보일 자료">
   <button class="layer" type="button" data-layer="ice" aria-pressed="true">결빙 구간</button>
-  <button class="layer" type="button" data-layer="cctv" aria-pressed="false">📷 CCTV</button>
   <button class="layer" type="button" data-layer="aws" aria-pressed="false">🌡 기온·시정</button>
 </nav>
 
@@ -347,7 +343,6 @@ a{color:var(--ice)}
   <button type="button" data-tab="home" aria-current="page"><span class="ic">🏠</span>홈</button>
   <button type="button" data-tab="map"><span class="ic">🗺</span>결빙지도</button>
   <button type="button" data-tab="route"><span class="ic">🛣</span>내 경로</button>
-  <button type="button" data-tab="cctv"><span class="ic">📷</span>CCTV</button>
   <button type="button" data-tab="info"><span class="ic">⚠</span>특보·안내</button>
 </nav>
 
@@ -684,11 +679,11 @@ try { const s = localStorage.getItem('roadmap-dest'); if(s && s !== 'all' && D.c
   list.addEventListener('click', e => { if(e.target.closest('.dest') && innerWidth < 900) set(false); });
 })();
 
-/* ---------- AWS 기온·시정 (장면 4) · CCTV (장면 3) ---------- */
-// 실제 자료는 중계 서버(CFG.awsUrl / CFG.cctvUrl)에서 받는다 — 인증키를 화면에 노출하지 않기 위해.
+/* ---------- AWS 기온·시정 (장면 4) ---------- */
+// 실제 자료는 중계 서버(CFG.awsUrl)에서 받는다 — 인증키를 화면에 노출하지 않기 위해.
 // 주소가 비어 있으면 '준비 중'으로 안내하고, ?demo 를 붙이면 예시 자료로 화면만 확인할 수 있다.
-const awsLayer = L.layerGroup(), cctvLayer = L.layerGroup();
-const LAYERS = { ice: iceLayer, aws: awsLayer, cctv: cctvLayer };
+const awsLayer = L.layerGroup();
+const LAYERS = { ice: iceLayer, aws: awsLayer };
 
 function demoAws(){
   // 화면 확인용 가짜 값 — 실제 관측이 아님
@@ -702,10 +697,6 @@ function demoAws(){
     return { id: 'demo' + i, name, lat, lon, temp: base, vis, time: new Date(now - 4 * 60000).toISOString(), hasVis: vis != null,
       hist: Array.from({ length: 18 }, (_, k) => ({ t: base + Math.sin(k / 3) * .8 + (17 - k) * .05, v: vis == null ? null : Math.max(300, vis + Math.cos(k / 4) * 900) })) };
   });
-}
-function demoCctv(){
-  return [['광주 서창교차로', 35.135, 126.838, '국도 1호선'], ['장성 진원', 35.27, 126.82, '국도 24호선'], ['화순 너릿재', 35.08, 126.95, '국도 22호선']]
-    .map(([name, lat, lon, road], i) => ({ id: 'c' + i, name, lat, lon, road, url: '' }));
 }
 /* AWS 자료 읽기 — JSON 또는 표(CSV·공백 구분) 모두 받는다.
    한 지점에 여러 시각 줄이 있으면 마지막 줄을 현재값, 최근 3시간을 그래프로 쓴다. */
@@ -887,116 +878,15 @@ async function loadAws(){
   } catch(e){ toast(`기온·시정 자료를 받지 못했습니다${e && e.message && !/^\d+$/.test(e.message) ? ` (${e.message})` : ''}. 잠시 후 다시 시도합니다.`); }
 }
 
-function cctvPopup(c){
-  const near = awsData.length ? awsData.reduce((a, s) => map.distance([s.lat, s.lon], [c.lat, c.lon]) < map.distance([a.lat, a.lon], [c.lat, c.lon]) ? s : a) : null;
-  const video = c.url
-    ? `<video id="v-${esc(c.id)}" controls autoplay muted playsinline></video>`
-    : `<div class="novideo">영상을 일시적으로 볼 수 없습니다${DEMO ? '<br>(예시 지점 — 영상 주소 없음)' : ''}</div>`;
-  return `<div class="card-pop"><div class="k">CCTV${DEMO ? '<span class="demo-flag">예시 자료</span>' : ''}</div><h3>${esc(c.name)}</h3>${video}
-    <p class="when">${esc(c.road || '')}${near ? ` · 가까운 AWS ${esc(near.name)} ${T(near.temp)}${near.hasVis ? ' · 시정 ' + visTxt(near.vis) : ''}` : ''}</p></div>`;
-}
-let hlsLib = null;
-async function playHls(video, url){
-  // https 사이트에서 http 영상은 브라우저가 막는다 → 새 창 링크로 안내
-  if(location.protocol === 'https:' && /^http:/i.test(url)){
-    const box = Object.assign(document.createElement('div'), { className: 'novideo' });
-    box.innerHTML = `이 영상은 보안 연결(https)이 아니라 지도 안에서 재생할 수 없습니다.<br><a href="${esc(url)}" target="_blank" rel="noopener">새 창에서 영상 보기 ↗</a>`;
-    video.replaceWith(box); return;
-  }
-  if(video.canPlayType('application/vnd.apple.mpegurl')){ video.src = url; return; }   // 아이폰
-  if(!hlsLib){
-    hlsLib = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js'; s.onload = () => ok(window.Hls); s.onerror = no; document.head.append(s); });
-  }
-  const Hls = await hlsLib;
-  if(Hls && Hls.isSupported()){ const h = new Hls(); h.loadSource(url); h.attachMedia(video); video._hls = h; }
-}
-function showFail(video){ video.replaceWith(Object.assign(document.createElement('div'), { className: 'novideo', textContent: '영상을 일시적으로 볼 수 없습니다' })); }
-// 국가교통정보센터(ITS) CCTV 응답을 그대로 넘겨받아도 읽는다: { response: { data: [{ cctvname, coordx, coordy, cctvurl }] } }
-function normCctv(j){
-  // 기상청 서버 중계(cctv.jsp·cctv.php)는 {its: ITS응답, ex: ITS응답}으로 준다 → 국도·고속도로를 합친다
-  if(j && !Array.isArray(j) && (j.its || j.ex)){
-    const part = (r, road) => normCctv(r).map((c, i) => ({ ...c, id: road + i, road: c.road || (road === 'ex' ? '고속도로' : '국도') }));
-    const list = [...part(j.its, 'its'), ...part(j.ex, 'ex')];
-    if(!list.length && (j.its?.error || j.ex?.error)) throw new Error(j.its?.error || j.ex?.error);
-    return list;
-  }
-  if(j?.error) throw new Error(j.error);
-  const rows = Array.isArray(j) ? j : j?.response?.data ?? j?.data ?? [];
-  return (Array.isArray(rows) ? rows : [rows]).map((c, i) => ({
-    id: c.id ?? 'cctv' + i,
-    name: c.name ?? c.cctvname ?? 'CCTV',
-    lat: +(c.lat ?? c.coordy), lon: +(c.lon ?? c.coordx),
-    road: c.road ?? c.roadsectionid ?? '',
-    url: c.url ?? c.cctvurl ?? ''
-  })).filter(c => !isNaN(c.lat) && !isNaN(c.lon));
-}
-/* VWorld CCTV — 휴대폰 브라우저가 VWorld에 직접 묻는다 (공공 지도 서버가 클라우드 서버 접속을 막아 두었기 때문)
-   VWorld 키는 등록한 사이트 주소(domain)에서만 쓸 수 있게 묶여 있어 화면에 두어도 되는 키다 */
-function jsonp(url, ms = 12000){
-  return new Promise((ok, no) => {
-    const cb = 'vw' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-    const s = document.createElement('script');
-    const done = () => { clearTimeout(t); delete window[cb]; s.remove(); };
-    const t = setTimeout(() => { done(); no(new Error('VWorld 응답 시간 초과')); }, ms);
-    window[cb] = d => { done(); ok(d); };
-    s.onerror = () => { done(); no(new Error('VWorld에 연결하지 못함')); };
-    s.src = url + '&callback=' + cb;
-    document.head.append(s);
-  });
-}
-async function vworldCctv(b){
-  const u = new URL('https://api.vworld.kr/req/data');
-  Object.entries({ service: 'data', version: '2.0', request: 'GetFeature', format: 'json', errorformat: 'json',
-    data: CFG.vworldCctvData || 'LT_P_UTISCCTV', size: 1000, page: 1, crs: 'EPSG:4326', geometry: 'true', attribute: 'true',
-    geomfilter: `BOX(${[b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(v => v.toFixed(4)).join(',')})`,
-    key: CFG.vworldKey, domain: CFG.vworldDomain || location.origin
-  }).forEach(([k, v]) => u.searchParams.set(k, v));
-  const j = await jsonp(u.toString());
-  const res = j.response || j;
-  if(res.status === 'NOT_FOUND') return [];
-  if(res.status !== 'OK') throw new Error(`VWorld ${res.status || ''} ${res.error?.text || ''}`.trim());
-  const pick = (o, names) => { for(const n of names){ const k = Object.keys(o).find(x => x.toLowerCase() === n); if(k && o[k] != null && o[k] !== '') return o[k]; } return null; };
-  if(new URLSearchParams(location.search).has('cctvdiag')) console.log('VWorld CCTV 첫 자료', res.result?.featureCollection?.features?.[0]);
-  return (res.result?.featureCollection?.features || []).map((f, i) => {
-    const p = f.properties || {}, c = f.geometry?.coordinates || [];
-    return { id: 'vw' + i, name: pick(p, ['cctvname', 'cctv_nm', 'cctvnm', 'name', 'locate']) || 'CCTV',
-      lat: +(pick(p, ['ycoord', 'coordy', 'lat']) ?? c[1]), lon: +(pick(p, ['xcoord', 'coordx', 'lon']) ?? c[0]),
-      road: pick(p, ['roadname', 'road_nm', 'locate']) || '', url: pick(p, ['cctvurl', 'cctv_url', 'url', 'streamurl']) || '' };
-  }).filter(c => !isNaN(c.lat) && !isNaN(c.lon));
-}
-async function loadCctv(){
-  try {
-    const b = map.getBounds();
-    const q = `?minX=${b.getWest().toFixed(4)}&maxX=${b.getEast().toFixed(4)}&minY=${b.getSouth().toFixed(4)}&maxY=${b.getNorth().toFixed(4)}`;
-    const items = DEMO ? demoCctv()
-      : CFG.vworldKey ? await vworldCctv(b)                    // 보이는 범위만 요청
-      : normCctv(await getJSON(CFG.cctvUrl + q));
-    cctvLayer.clearLayers();
-    items.forEach(c => {
-      const m = L.marker([c.lat, c.lon], { icon: L.divIcon({ html: '<div class="cctv-ico">📷</div>', className: '', iconSize: [32, 32], iconAnchor: [16, 16] }), title: c.name });
-      m.bindPopup(() => cctvPopup(c), { maxWidth: 320, minWidth: 240 });
-      m.on('popupopen', () => {
-        const v = document.getElementById('v-' + c.id); if(!v) return;
-        v.addEventListener('error', () => showFail(v));
-        playHls(v, c.url).catch(() => showFail(v));
-      });
-      m.on('popupclose', () => { const v = document.getElementById('v-' + c.id); if(v && v._hls) v._hls.destroy(); });
-      m.addTo(cctvLayer);
-    });
-    stamp();
-  } catch(e){ toast(`CCTV 위치를 받지 못했습니다${e && e.message && !/^\d+$/.test(e.message) ? ` (${e.message})` : ''}.`); }
-}
-let cctvMoveT = 0;
-map.on('moveend', () => { if(map.hasLayer(cctvLayer) && !DEMO){ clearTimeout(cctvMoveT); cctvMoveT = setTimeout(loadCctv, 400); } });
 
 /* ② 레이어 켜기/끄기 */
 document.querySelectorAll('.layer').forEach(b => {
   const key = b.dataset.layer;
-  const ready = key === 'ice' || DEMO || !!(key === 'aws' ? (CFG.awsUrl || CFG.fcstUrl || STATIONS.length) : (CFG.vworldKey || CFG.cctvUrl));
+  const ready = key === 'ice' || DEMO || !!(CFG.awsUrl || CFG.fcstUrl || STATIONS.length);
   if(!ready) b.insertAdjacentHTML('beforeend', '<small>준비 중</small>');
   else if(key === 'aws' && !CFG.awsUrl && !CFG.fcstUrl && !DEMO) b.insertAdjacentHTML('beforeend', '<small>위치만</small>');
   b.addEventListener('click', () => {
-    if(!ready){ toast(key === 'aws' ? '기온·시정은 기상청 인증키 신청 후 연결됩니다.' : 'CCTV는 국가교통정보센터 인증키 신청 후 연결됩니다.'); return; }
+    if(!ready){ toast('기온·시정은 기상청 인증키 신청 후 연결됩니다.'); return; }
     const on = b.getAttribute('aria-pressed') !== 'true';
     b.setAttribute('aria-pressed', String(on));
     const layer = LAYERS[key];
@@ -1004,7 +894,6 @@ document.querySelectorAll('.layer').forEach(b => {
       layer.addTo(map);
       if(key === 'aws') document.querySelector('.legend').classList.add('aws-on');
       if(key === 'aws'){ loadAws(); clearInterval(awsTimer); if(!DEMO && (CFG.awsUrl || CFG.fcstUrl)) awsTimer = setInterval(loadAws, (CFG.awsRefreshMin || 10) * 60000); }
-      if(key === 'cctv'){ if(!awsData.length && (DEMO || CFG.awsUrl)) loadAws(); loadCctv(); }
     } else {
       map.removeLayer(layer);
       if(key === 'aws') document.querySelector('.legend').classList.remove('aws-on');
@@ -1106,22 +995,18 @@ function setTab(name){
   $('#homeView').hidden = name !== 'home';
   $('#infoView').hidden = name !== 'info';
   if(name === 'home') renderHome();
-  if(['map', 'route', 'cctv'].includes(name)) setTimeout(() => map.invalidateSize(), 50);
+  if(['map', 'route'].includes(name)) setTimeout(() => map.invalidateSize(), 50);
   const sheet = $('#sheet');
   if(name === 'route'){
     if(innerWidth < 900){ sheet.classList.add('open'); $('#grab').setAttribute('aria-expanded', 'true'); $('#grabHint').textContent = '접기 ▼'; }
     setTimeout(() => document.querySelector('.route-box').scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
   }
   if(name === 'map' && innerWidth < 900){ sheet.classList.remove('open'); $('#grab').setAttribute('aria-expanded', 'false'); $('#grabHint').textContent = '당겨서 펼치기 ▲'; }
-  if(name === 'cctv'){
-    const b = document.querySelector('.layer[data-layer=cctv]');
-    if(b && b.getAttribute('aria-pressed') !== 'true') b.click();
-  }
 }
 document.querySelectorAll('.tabbar [data-tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
 
 stamp();
-if(SAMPLE) toast(CFG.sampleNotice || '예시 자료 모드입니다. 기온·시정·CCTV 값은 실제 관측이 아닙니다.', 5000);
+if(SAMPLE) toast(CFG.sampleNotice || '예시 자료 모드입니다. 기온·시정 값은 실제 관측이 아닙니다.', 5000);
 </script>
 </body>
 </html>

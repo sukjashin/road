@@ -11,9 +11,6 @@
     },
     "api/ultra.mjs": {
       "maxDuration": 30
-    },
-    "api/cctv.mjs": {
-      "maxDuration": 30
     }
   }
 }
