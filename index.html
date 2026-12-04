@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>도로결빙 실시간 지도</title>
 <meta name="description" content="지도 하나에 결빙 관측 구간 · AWS 기온·습도·시정 · 국도별 목적지를 모아 보는 화면">
-<meta name="theme-color" content="#0b1220">
+<meta name="theme-color" content="#3d8be0">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <script>
@@ -17,9 +17,11 @@
 <style>
 /* 새벽 도로 콘셉트 — guide.html과 같은 색 */
 :root{
-  --bg:#0b1220; --bg2:#101a2c; --card:#15213a; --line:#24324d;
-  --ink:#eef3fa; --sub:#a9b6ca; --muted:#7c8aa3;
-  --danger:#f2555a; --caution:#f5a524; --safe:#2dd4bf; --ice:#7dd3fc;
+  /* 밝은 테마 — 기상청 날씨알리미처럼 하늘색·흰색 */
+  --bg:#eef4fb; --bg2:#ffffff; --card:#ffffff; --line:#d6e1ee;
+  --ink:#13243f; --sub:#4a5c78; --muted:#7486a0;
+  --danger:#e5484d; --caution:#d98500; --safe:#0f9f8a; --ice:#2f7de1;
+  --sky1:#3a86dc; --sky2:#5ea4ec; --sky3:#86bdf0; --glass:rgba(22,78,150,.22); --glass-line:rgba(255,255,255,.42);
   --top:56px; --panel:340px;
 }
 *{box-sizing:border-box}
@@ -33,7 +35,7 @@ a{color:var(--ice)}
 /* ① 상단바 */
 .topbar{position:fixed;inset:0 0 auto 0;z-index:1100;height:calc(var(--top) + env(safe-area-inset-top));
   padding:env(safe-area-inset-top) 12px 0;display:flex;align-items:center;gap:10px;
-  background:rgba(11,18,32,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:16px;white-space:nowrap}
 .brand i{width:10px;height:10px;border-radius:50%;background:var(--danger);box-shadow:0 0 0 4px rgba(242,85,90,.22)}
 .updated{margin-left:auto;font-size:13px;color:var(--sub);white-space:nowrap}
@@ -41,37 +43,37 @@ a{color:var(--ice)}
   color:var(--ink);text-decoration:none;font-size:14px;font-weight:700;white-space:nowrap}
 
 /* ③ 지도 */
-#map{position:fixed;inset:calc(var(--top) + env(safe-area-inset-top)) 0 0 0;background:#0d1729}
-.dark-tiles{filter:invert(1) hue-rotate(195deg) brightness(.82) contrast(.9) saturate(.35)}
-#map.vector-base{background:#0a1a2e}
-.base-label{color:#8ea0bb;font-size:12px;font-weight:700;white-space:nowrap;text-shadow:0 0 3px #0b1220,0 0 3px #0b1220;transform:translate(-50%,-50%);pointer-events:none}
-.base-label.big{color:#cfd9e8;font-size:14px;font-weight:800}
+#map{position:fixed;inset:calc(var(--top) + env(safe-area-inset-top)) 0 0 0;background:#e8eef5}
+.dark-tiles{filter:saturate(.8) brightness(1.02)}   /* 밝은 지도 그대로 (이름은 예전 그대로) */
+#map.vector-base{background:#cfe3f5}
+.base-label{color:#4a5c78;font-size:12px;font-weight:700;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff;transform:translate(-50%,-50%);pointer-events:none}
+.base-label.big{color:#13243f;font-size:14px;font-weight:800}
 
 /* ② 레이어 버튼 */
 .layers{position:fixed;z-index:1050;top:calc(var(--top) + env(safe-area-inset-top) + 10px);left:10px;right:64px;
   display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
 .layers::-webkit-scrollbar{display:none}
 .layer{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:0 14px;border-radius:999px;
-  border:1px solid var(--line);background:rgba(21,33,58,.94);font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.35)}
-.layer[aria-pressed=true]{background:var(--ice);border-color:var(--ice);color:#06263a}
+  border:1px solid var(--line);background:rgba(255,255,255,.96);color:var(--ink);font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(19,36,63,.15)}
+.layer[aria-pressed=true]{background:var(--ice);border-color:var(--ice);color:#fff}
 .layer small{font-size:11px;font-weight:800;padding:1px 6px;border-radius:6px;background:rgba(245,165,36,.2);color:var(--caution)}
-.layer[aria-pressed=true] small{background:rgba(6,38,58,.15);color:#06263a}
+.layer[aria-pressed=true] small{background:rgba(255,255,255,.25);color:#fff}
 
 /* 범례 */
 .legend{position:fixed;z-index:1000;right:10px;bottom:calc(var(--sheet-peek,128px) + 10px);display:flex;flex-direction:column;gap:4px;
-  padding:8px 10px;border-radius:12px;background:rgba(11,18,32,.88);border:1px solid var(--line);font-size:12px;font-weight:700}
+  padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.94);border:1px solid var(--line);font-size:12px;font-weight:700;color:var(--ink);box-shadow:0 2px 8px rgba(19,36,63,.12)}
 .legend span{display:flex;align-items:center;gap:6px}
 .legend i{width:18px;height:4px;border-radius:2px}
 
 /* 지도 조작 버튼 */
 .leaflet-control-zoom a,.leaflet-bar a{width:44px!important;height:44px!important;line-height:44px!important;font-size:22px!important;
-  background:#15213a!important;color:var(--ink)!important;border-color:var(--line)!important}
-.leaflet-bar{border:1px solid var(--line)!important;box-shadow:0 2px 10px rgba(0,0,0,.35)!important}
+  background:#fff!important;color:var(--ink)!important;border-color:var(--line)!important}
+.leaflet-bar{border:1px solid var(--line)!important;box-shadow:0 2px 8px rgba(19,36,63,.15)!important}
 .leaflet-top.leaflet-right{top:10px}
 .locate a{font-size:18px!important}
-.leaflet-control-attribution{background:rgba(6,16,31,.75)!important;color:var(--muted)!important;font-size:10px}
+.leaflet-control-attribution{background:rgba(255,255,255,.8)!important;color:var(--muted)!important;font-size:10px}
 .leaflet-control-attribution a{color:var(--sub)!important}
-.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#0f1b30;color:var(--ink);border:1px solid var(--line)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#fff;color:var(--ink);border:1px solid var(--line)}
 .leaflet-popup-content{font:14px/1.55 Pretendard,"Malgun Gothic",sans-serif;margin:12px 14px}
 .leaflet-container a.leaflet-popup-close-button{color:var(--sub);width:32px;height:32px;font-size:22px}
 
@@ -79,7 +81,7 @@ a{color:var(--ice)}
 .aws-tag{display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:auto}
 .aws-tag b{padding:1px 6px;border-radius:6px;font-size:12px;font-weight:700;white-space:nowrap;border:1px solid rgba(255,255,255,.18);box-shadow:0 1px 3px rgba(0,0,0,.35)}
 .aws-tag b.minus{background:rgba(37,99,235,.9);color:#fff}
-.aws-tag b.plus{background:rgba(21,33,58,.92);color:var(--ink)}   /* 영상은 어두운 바탕 — 눈에 덜 띄게 */
+.aws-tag b.plus{background:rgba(255,255,255,.95);color:var(--ink);border-color:var(--line)}
 .aws-tag .row{display:flex;align-items:stretch}
 /* 시정 관측 지점: 기온 옆에 시정 칩을 붙인다. 색 = 시정 등급 (1km 미만 빨강 · 5km 미만 주황 · 그 이상 청록) */
 .aws-tag .vchip{display:inline-flex;align-items:center;gap:3px;margin-left:-3px;padding:1px 6px 1px 7px;border-radius:0 6px 6px 0;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.35)}
@@ -91,12 +93,12 @@ a{color:var(--ice)}
 .aws-tag i{width:5px;height:5px;margin-top:1px;border-radius:50%;background:var(--sub)}
 /* 더 멀리서는 작은 점만: 파랑 = 영하, 회색 = 영상, 주황 테두리 = 시정 관측 지점(ASOS) */
 .z-far .aws-tag{transform:translate(-50%,-50%)}
-.z-far .aws-tag b{font-size:0;padding:0;width:7px;height:7px;border-radius:50%;border:0;box-shadow:0 0 0 1px rgba(11,18,32,.7)}
+.z-far .aws-tag b{font-size:0;padding:0;width:7px;height:7px;border-radius:50%;border:0;box-shadow:0 0 0 1.5px #fff}
 .z-far .aws-tag b.minus{background:#60a5fa}
 .z-far .aws-tag b.plus{background:#8796ad}
 /* 멀리서 시정 관측 지점은 마름모(◆)로 — 색 = 시정 등급 */
 .z-far .aws-tag .vchip{display:none}
-.z-far .aws-tag.has-vis b{width:8px;height:8px;border-radius:1px;transform:rotate(45deg);box-shadow:0 0 0 1px rgba(11,18,32,.8)}
+.z-far .aws-tag.has-vis b{width:8px;height:8px;border-radius:1px;transform:rotate(45deg);box-shadow:0 0 0 1.5px #fff}
 .z-far .aws-tag.has-vis.vg-bad-w b{background:#ef4444}
 .z-far .aws-tag.has-vis.vg-mid-w b{background:#f59e0b}
 .z-far .aws-tag.has-vis.vg-ok-w b{background:#2dd4bf}
@@ -111,7 +113,7 @@ a{color:var(--ice)}
 .card-pop .k{font-size:12px;color:var(--muted)}
 .card-pop h3{margin:2px 0 8px;font-size:17px;font-weight:800}
 .card-pop .two{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.card-pop .two div{padding:8px 10px;border-radius:10px;background:#15213a}
+.card-pop .two div{padding:8px 10px;border-radius:10px;background:#f1f5fa}
 .card-pop .two.three{grid-template-columns:repeat(3,1fr)}
 .card-pop .two.three b{font-size:19px}
 .card-pop .two b{display:block;font-size:22px;font-weight:800;line-height:1.2}
@@ -126,7 +128,7 @@ a{color:var(--ice)}
   transform:translateY(calc(100% - var(--sheet-peek,128px)));transition:transform .28s ease;padding-bottom:env(safe-area-inset-bottom)}
 .sheet.open{transform:translateY(0)}
 .grab{flex:none;display:block;width:100%;padding:8px 16px 6px;border:0;background:none;cursor:pointer;text-align:left}
-.grab::before{content:"";display:block;width:40px;height:5px;margin:0 auto 8px;border-radius:3px;background:#3a4a68}
+.grab::before{content:"";display:block;width:40px;height:5px;margin:0 auto 8px;border-radius:3px;background:#c5d1e0}
 .grab h2{margin:0;font-size:16px;font-weight:800;display:flex;align-items:center;justify-content:space-between}
 .grab h2 span{font-size:13px;font-weight:700;color:var(--ice)}
 .sheet-body{overflow-y:auto;overscroll-behavior:contain;padding:0 12px 16px}
@@ -137,7 +139,7 @@ a{color:var(--ice)}
 .dest .route{font-size:14px;font-weight:800;color:var(--ice)}
 .dest .risk{margin-top:2px;font-size:14px;color:var(--sub)}
 .dest .risk b{color:var(--danger)}
-.dest-detail{margin-top:10px;padding:12px 14px;border-radius:14px;background:#0f1b30;border:1px solid var(--line);font-size:14px;color:var(--sub)}
+.dest-detail{margin-top:10px;padding:12px 14px;border-radius:14px;background:#f5f8fc;border:1px solid var(--line);font-size:14px;color:var(--sub)}
 .dest-detail[hidden]{display:none}
 .dest-detail .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
 .dest-detail .stats div{padding:8px;border-radius:10px;background:var(--card);text-align:center}
@@ -155,13 +157,13 @@ a{color:var(--ice)}
 .route-box{margin-top:4px;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
 .route-box h3{margin:0 0 8px;font-size:15px;font-weight:800}
 .route-row{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center}
-.route-row select{min-width:0;height:42px;padding:0 8px;border-radius:10px;border:1px solid var(--line);background:#0f1b30;color:var(--ink);font:inherit;font-size:14px}
+.route-row select{min-width:0;height:42px;padding:0 8px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-size:14px}
 .route-row .swap{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--sub);cursor:pointer}
-.route-go{width:100%;min-height:44px;margin-top:8px;border:0;border-radius:10px;background:var(--ice);color:#06263a;font:inherit;font-weight:800;cursor:pointer}
+.route-go{width:100%;min-height:44px;margin-top:8px;border:0;border-radius:10px;background:var(--ice);color:#fff;font:inherit;font-weight:800;cursor:pointer}
 .route-res{margin-top:10px;font-size:14px;color:var(--sub)}
 .route-res[hidden]{display:none}
 .route-res .big{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
-.route-res .big div{padding:8px;border-radius:10px;background:#0f1b30;text-align:center}
+.route-res .big div{padding:8px;border-radius:10px;background:#f1f5fa;text-align:center}
 .route-res .big b{display:block;font-size:18px;color:var(--ink)}
 .route-res .big b.d{color:var(--danger)}
 .route-res .big small{font-size:11px;color:var(--muted)}
@@ -173,7 +175,7 @@ a{color:var(--ice)}
 .route-links a{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);color:var(--ice);text-decoration:none;font-size:13px;font-weight:700}
 
 .toast{position:fixed;z-index:1200;left:50%;top:calc(var(--top) + env(safe-area-inset-top) + 64px);transform:translateX(-50%);max-width:calc(100vw - 32px);
-  padding:10px 14px;border-radius:12px;background:#1a2846;border:1px solid var(--line);font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+  padding:10px 14px;border-radius:12px;background:#13243f;color:#fff;border:0;font-size:14px;box-shadow:0 8px 24px rgba(19,36,63,.3)}
 .toast[hidden]{display:none}
 
 /* PC: 목적지 목록을 왼쪽 패널로 */
@@ -195,44 +197,47 @@ a{color:var(--ice)}
 .sheet{bottom:calc(var(--tab) + env(safe-area-inset-bottom));padding-bottom:0}
 .tabbar{position:fixed;z-index:1150;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);
   height:calc(var(--tab) + env(safe-area-inset-bottom));padding:0 max(4px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px,env(safe-area-inset-left));
-  background:rgba(11,18,32,.97);border-top:1px solid var(--line);backdrop-filter:blur(10px)}
+  background:rgba(255,255,255,.97);border-top:1px solid var(--line);backdrop-filter:blur(10px)}
 .tabbar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;background:none;color:var(--muted);font:inherit;font-size:11.5px;font-weight:700;cursor:pointer}
-.tabbar button .ic{font-size:20px;line-height:1;filter:grayscale(1) brightness(1.4);opacity:.75}
+.tabbar button .ic{font-size:20px;line-height:1;filter:grayscale(1);opacity:.6}
 .tabbar button[aria-current=page]{color:var(--ice)}
 .tabbar button[aria-current=page] .ic{filter:none;opacity:1}
 
 /* ⑥ 홈 — 날씨알리미처럼 큰 숫자 하나, 카드 셋, 특보 띠 */
 .view{position:fixed;z-index:1120;left:0;right:0;top:calc(var(--top) + env(safe-area-inset-top));bottom:calc(var(--tab) + env(safe-area-inset-bottom));
   overflow-y:auto;overscroll-behavior:contain;padding:16px max(16px,env(safe-area-inset-right)) 20px max(16px,env(safe-area-inset-left));
-  background:radial-gradient(120% 60% at 80% 0%,#1f3a66 0%,rgba(11,18,32,0) 60%),linear-gradient(180deg,#0e1a30 0%,var(--bg) 70%)}
+  background:radial-gradient(70% 40% at 78% 8%,rgba(255,255,255,.55) 0%,rgba(255,255,255,0) 60%),linear-gradient(180deg,var(--sky1) 0%,var(--sky2) 48%,var(--sky3) 100%);color:#fff}
+#infoView{background:var(--bg);color:var(--ink)}
 .view[hidden]{display:none}
 .view-in{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .home-loc{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.home-loc select{height:40px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:rgba(21,33,58,.9);color:var(--ink);font:inherit;font-size:15px;font-weight:700}
-.home-loc button{height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--sub);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
-.home-when{font-size:14px;color:var(--sub)}
+.home-loc select{height:40px;padding:0 10px;border-radius:999px;border:1px solid var(--glass-line);background:var(--glass);color:#fff;font:inherit;font-size:15px;font-weight:700}
+.home-loc button{height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--glass-line);background:transparent;color:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.home-when{font-size:15px;color:rgba(255,255,255,.9);text-shadow:0 1px 2px rgba(0,0,0,.15)}
+.home-loc select option{color:var(--ink)}
 .home-level{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;padding:6px 14px;border-radius:999px;font-size:16px;font-weight:900}
-.lv-danger{background:rgba(242,85,90,.18);color:#ff8a8e;border:1px solid rgba(242,85,90,.5)}
-.lv-caution{background:rgba(245,165,36,.16);color:#ffc266;border:1px solid rgba(245,165,36,.5)}
-.lv-safe{background:rgba(45,212,191,.14);color:#5eead4;border:1px solid rgba(45,212,191,.45)}
-.lv-none{background:rgba(124,138,163,.15);color:var(--sub);border:1px solid var(--line)}
-.home-big{font-size:clamp(64px,22vw,96px);font-weight:800;line-height:1;letter-spacing:-.04em}
-.home-big small{font-size:.4em;font-weight:700;margin-left:4px;vertical-align:top;color:var(--sub)}
-.home-sub{font-size:16px;line-height:1.55;color:var(--ink)}
-.home-sub em{font-style:normal;color:var(--sub);font-size:14px}
+.lv-danger{background:#fff;color:#e5484d;border:0;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.lv-caution{background:#fff;color:#c27400;border:0;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.lv-safe{background:#fff;color:#0f9f8a;border:0;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.lv-none{background:var(--glass);color:#fff;border:1px solid var(--glass-line)}
+.home-big{font-size:clamp(64px,22vw,96px);font-weight:800;line-height:1;letter-spacing:-.04em;text-shadow:0 2px 12px rgba(0,0,0,.12)}
+.home-big small{font-size:.4em;font-weight:700;margin-left:4px;vertical-align:top;color:rgba(255,255,255,.85)}
+.home-sub{font-size:17px;line-height:1.55;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.12)}
+.home-sub em{font-style:normal;color:rgba(255,255,255,.88);font-size:15px}
 .home-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.home-cards div{padding:12px;border-radius:16px;background:rgba(21,33,58,.85);border:1px solid var(--line);min-width:0}
-.home-cards span{display:block;font-size:13px;font-weight:700;color:var(--sub)}
+.home-cards div{padding:12px;border-radius:18px;background:var(--glass);border:1px solid var(--glass-line);backdrop-filter:blur(6px);min-width:0}
+.home-cards span{display:block;font-size:14px;font-weight:700;color:#fff}
 .home-cards b{display:block;margin-top:8px;font-size:24px;font-weight:800;white-space:nowrap}
-.home-cards small{display:block;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.home-band{display:flex;align-items:center;gap:10px;padding:14px;border-radius:16px;background:rgba(21,33,58,.85);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:15px}
+.home-cards small{display:block;font-size:11px;color:rgba(255,255,255,.85);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.home-band{display:flex;align-items:center;gap:10px;padding:14px;border-radius:18px;background:var(--glass);border:1px solid var(--glass-line);backdrop-filter:blur(6px);color:#fff;text-decoration:none;font-size:15px}
 .home-band .bi{font-size:20px}
-.home-band b{color:var(--danger)}
-.home-band .go{margin-left:auto;color:var(--ice);font-size:13px;font-weight:800;white-space:nowrap}
+.home-band b{color:#fff;text-decoration:underline;text-decoration-color:rgba(255,255,255,.6);text-underline-offset:3px}
+.home-band .go{margin-left:auto;color:#fff;font-size:13px;font-weight:800;white-space:nowrap}
 .home-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.home-actions button{min-height:50px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:15px;font-weight:800;cursor:pointer}
-.home-actions button.pri{background:var(--ice);border-color:var(--ice);color:#06263a}
-.home-src{font-size:12px;color:var(--muted)}
+.home-actions button{min-height:50px;border-radius:14px;border:1px solid var(--glass-line);background:var(--glass);color:#fff;font:inherit;font-size:15px;font-weight:800;cursor:pointer}
+.home-actions button.pri{background:#fff;border-color:#fff;color:var(--sky1)}
+.home-src{font-size:12px;color:rgba(255,255,255,.85)}
+#infoView .home-src{color:var(--muted)}
 .info-list{display:flex;flex-direction:column;gap:8px}
 .info-list a{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:700}
 .info-list a small{display:block;font-weight:500;font-size:12.5px;color:var(--sub)}
@@ -243,7 +248,7 @@ a{color:var(--ice)}
     grid-template-columns:repeat(4,auto);gap:4px;background:none;border:0;backdrop-filter:none}
   .tabbar button{flex-direction:row;gap:6px;padding:0 14px;border-radius:999px;font-size:14px}
   .tabbar button .ic{font-size:16px}
-  .tabbar button[aria-current=page]{background:#1a2846}
+  .tabbar button[aria-current=page]{background:#e6effa}
   .view{left:0}
 }
 @media (prefers-reduced-motion:reduce){ .sheet{transition:none} }
@@ -312,7 +317,7 @@ a{color:var(--ice)}
     <div class="home-cards">
       <div><span>습도</span><b class="num" id="homeHum">—</b><small id="homeHumAt"></small></div>
       <div><span>시정</span><b class="num" id="homeVis">—</b><small id="homeVisAt"></small></div>
-      <div><span>최저 노면(기록)</span><b class="num" id="homeMin" style="color:var(--danger)">—</b><small id="homeMinAt"></small></div>
+      <div><span>최저 노면(기록)</span><b class="num" id="homeMin">—</b><small id="homeMinAt"></small></div>
     </div>
     <a class="home-band" href="https://www.weather.go.kr/w/special-report/overall.do" target="_blank" rel="noopener">
       <span class="bi">⚠</span><span>기상특보 확인하기</span><span class="go">날씨누리 ↗</span>
@@ -390,8 +395,8 @@ function drawVectorBase(){
   map.createPane('baseLabel').style.zIndex = 350;
   const toGeo = BASEMAP.areas.map(a => ({ type: 'Feature', properties: { h: a.h, n: a.n }, geometry: { type: 'MultiPolygon', coordinates: a.g } }));
   L.geoJSON(toGeo, { pane: 'base', interactive: false,
-    style: f => ({ color: f.properties.h ? '#3a4d6e' : '#263652', weight: 1, fillColor: f.properties.h ? '#16233a' : '#111c2f', fillOpacity: 1 }) }).addTo(map);
-  BASEMAP.roads.forEach(([major, pts]) => L.polyline(pts, { pane: 'base', interactive: false, color: major ? '#5b6f92' : '#41536f', weight: major ? 2 : 1.2, opacity: .9 }).addTo(map));
+    style: f => ({ color: f.properties.h ? '#b9c7d8' : '#d3dce7', weight: 1, fillColor: f.properties.h ? '#ffffff' : '#f1f4f8', fillOpacity: 1 }) }).addTo(map);
+  BASEMAP.roads.forEach(([major, pts]) => L.polyline(pts, { pane: 'base', interactive: false, color: major ? '#e4a853' : '#c2cddb', weight: major ? 2 : 1.2, opacity: .9 }).addTo(map));
   const labels = L.layerGroup().addTo(map);
   const drawLabels = () => {
     labels.clearLayers(); const z = map.getZoom();
@@ -584,7 +589,7 @@ function analyzeRoute(){
     total += d;
     if(sev === 'none') seg.none += d;
     else { seg.danger += d * b.fd; seg.caution += d * b.fc; seg.safe += d * (1 - b.fd - b.fc); }
-    L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: '#06101f', weight: 11, opacity: .7, interactive: false }).addTo(routeLayer);
+    L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: '#ffffff', weight: 11, opacity: .9, interactive: false }).addTo(routeLayer);
     L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: SEV_COLOR[sev], weight: 7, opacity: 1, lineCap: 'round', interactive: false }).addTo(routeLayer);
   }
   pts.forEach(n => { if(n.min && (minT == null || n.min.t < minT.t)) minT = { ...n.min, lat: n.lat, lon: n.lon }; });
@@ -775,7 +780,7 @@ function spark(hist, label = '최근 3시간 기온(파랑)·시정(주황) 변�
     const pts = vals.map((x, i) => x == null ? null : `${(pad + i * (W - 2 * pad) / (vals.length - 1)).toFixed(1)},${(H - pad - (x - mn) / rg * (H - 2 * pad)).toFixed(1)}`).filter(Boolean);
     return `<polyline fill="none" stroke="${color}" stroke-width="2" points="${pts.join(' ')}"/>`;
   };
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">${line(hist.map(h => h.t), '#7dd3fc')}${line(hist.map(h => h.v), '#f5a524')}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">${line(hist.map(h => h.t), '#2f7de1')}${line(hist.map(h => h.v), '#f5a524')}</svg>`;
 }
 const visGrade = m => m < 1000 ? 'bad' : m < 5000 ? 'mid' : 'ok';
 const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -784,7 +789,7 @@ const hm = iso => { const d = new Date(String(iso).replace(' ', 'T')); return is
 function fcstPopup(s){
   const cold = s.temp != null && s.temp <= 0, wet = s.hum != null && s.hum >= 90;
   return `<div class="card-pop"><div class="k">기상청 초단기실황 · 5km 격자</div><h3>${esc(s.name)}</h3>
-    <div class="two"><div><span class="k">기온</span><b style="color:${cold ? '#7dd3fc' : '#eef3fa'}">${s.temp == null ? '—' : T(s.temp)}</b></div>
+    <div class="two"><div><span class="k">기온</span><b style="color:${cold ? '#2563eb' : '#13243f'}">${s.temp == null ? '—' : T(s.temp)}</b></div>
     <div><span class="k">습도</span><b>${s.hum == null ? '—' : Math.round(s.hum) + '%'}</b></div></div>
     ${cold && wet ? '<p class="warn">영하 + 습도 90% 이상 · 서리·결빙 주의</p>' : ''}
     <div class="fc" data-grid="${esc(s.grid)}"><p class="when">앞으로 6시간 예보 불러오는 중…</p></div>
@@ -806,9 +811,9 @@ function awsPopup(s){
   const cold = s.temp != null && s.temp <= 0, wet = s.hum != null && s.hum >= 90, fog = s.vis != null && s.vis < 1000;
   if(!s.grid) s.grid = toGrid(s.lat, s.lon);
   return `<div class="card-pop"><div class="k">AWS 실측${s.hasVis ? ' · ◆ 시정 관측 지점' : ''}${SAMPLE ? '<span class="demo-flag">예시 자료</span>' : ''}</div><h3>${esc(s.name)}</h3>
-    <div class="two three"><div><span class="k">기온</span><b style="color:${cold ? '#7dd3fc' : '#eef3fa'}">${s.temp == null ? '—' : T(s.temp)}</b></div>
+    <div class="two three"><div><span class="k">기온</span><b style="color:${cold ? '#2563eb' : '#13243f'}">${s.temp == null ? '—' : T(s.temp)}</b></div>
     <div><span class="k">습도</span><b>${s.hum == null ? '—' : Math.round(s.hum) + '%'}</b></div>
-    <div><span class="k">시정</span><b style="color:${s.vis == null ? '#eef3fa' : s.vis < 1000 ? '#ef4444' : s.vis < 5000 ? '#f59e0b' : '#eef3fa'}">${s.hasVis ? visTxt(s.vis) : '—'}</b></div></div>
+    <div><span class="k">시정</span><b style="color:${s.vis == null ? '#13243f' : s.vis < 1000 ? '#e5484d' : s.vis < 5000 ? '#c27400' : '#13243f'}">${s.hasVis ? visTxt(s.vis) : '—'}</b></div></div>
     ${fog ? '<p class="warn">시정 1km 미만 · 안개 주의</p>' : ''}
     ${cold && wet ? '<p class="warn">영하 + 습도 90% 이상 · 서리·결빙 주의</p>' : ''}
     ${s.hist ? spark(s.hist) : ''}
@@ -856,7 +861,7 @@ async function loadGridWeather(){
 function drawStationsOnly(){
   awsLayer.clearLayers();
   STATIONS.forEach(s => {
-    L.circleMarker([s.lat, s.lon], { radius: 3.5, color: '#0b1220', weight: 1, fillColor: '#8796ad', fillOpacity: .9 })
+    L.circleMarker([s.lat, s.lon], { radius: 3.5, color: '#ffffff', weight: 1, fillColor: '#8796ad', fillOpacity: .9 })
       .bindTooltip(s.name, { direction: 'top', offset: [0, -4] })
       .bindPopup(`<div class="card-pop"><div class="k">AWS 지점 ${esc(s.id)}</div><h3>${esc(s.name)}</h3>
         <p class="when" style="color:#a9b6ca">${esc(s.addr || '')}</p>
@@ -953,7 +958,7 @@ async function renderHome(){
   lv.className = 'home-level lv-' + level;
   lv.textContent = { danger: '● 지금 결빙 위험', caution: '● 결빙 주의', safe: '● 지금은 안전' }[level];
   big.innerHTML = `${t > 0 ? '' : t < 0 ? '−' : ''}${Math.abs(t).toFixed(1)}<small>℃</small>`;
-  big.style.color = t <= 0 ? '#7dd3fc' : '';
+  big.style.color = '';
   sub.innerHTML = `${text}<br><em>새벽(4~8시)엔 이 방면 관측 도로의 ${Math.round(dawnPct)}%가 결빙 위험이었어요.</em>`;
   $('#homeHum').textContent = h == null ? '—' : Math.round(h) + '%';
   $('#homeHumAt').textContent = `${n.s.name} · ${hm(n.s.time)}`;
