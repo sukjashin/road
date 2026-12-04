@@ -34,14 +34,29 @@ export function parseAsosVis(text){
   return out;
 }
 
-async function hub(env, path, params){
+async function hub(env, path, params, enc){
   const u = new URL(`${HUB}/${path}`);
   Object.entries({ ...params, help: 0, authKey: (env.KMA_AUTH_KEY || '').trim() }).forEach(([k, v]) => u.searchParams.set(k, v));
   // API허브는 응답이 1분 넘게 걸리거나 500을 낼 때가 있다 → 100초에서 끊고, 실패하면 CDN 저장본이 대신 나간다
   const r = await fetch(u.toString(), { signal: AbortSignal.timeout(100e3) });
-  const text = await r.text();
+  // 특보처럼 한글이 든 자료는 EUC-KR(CP949)로 온다
+  const text = enc ? new TextDecoder(enc).decode(await r.arrayBuffer()) : await r.text();
   if(!r.ok) throw new Error(`API허브 ${r.status}`);
   return text;
+}
+
+// 기상특보 현황(wrn_now_data): 전남광주(L118…) 육상 특보만 골라낸다
+// 열: 상위구역코드, 상위구역명, 구역코드, 구역명, 발표시각, 발효시각, 특보종류, 수준, 명령, 해제예고
+export async function warnings(env){
+  const text = await hub(env, 'url/wrn_now_data.php', { fe: 'f', tm: '', disp: 0 }, 'euc-kr');
+  const out = [];
+  text.split(/\r?\n/).forEach(line => {
+    if(!line.trim() || line.startsWith('#')) return;
+    const c = line.replace(/=\s*$/, '').split(',').map(v => v.trim());
+    if(c.length < 9 || !/^L118/.test(c[2])) return;
+    out.push({ reg: c[2], name: c[3], tmFc: c[4], tmEf: c[5], wrn: c[6], lvl: c[7], cmd: c[8], ed: c[9] || '' });
+  });
+  return out;
 }
 
 // 최신 실측을 받아 하나로 합친다 (cron이 10분마다 부른다)
