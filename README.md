@@ -17,45 +17,7 @@
 | `/api/obs` | AWS 1분 기온·습도(지점 100곳) + ASOS 시정(유인 관측소 14곳), 실측 | `KMA_AUTH_KEY` |
 | `/api/fcst?g=59,75` | 앞으로 6시간 기온·습도 (초단기예보, 5km 격자) | `DATA_GO_KR_KEY` |
 | `/api/ultra?g=59,75;58,74` | 격자 현재 기온·습도 (초단기실황, 보조) | `DATA_GO_KR_KEY` |
-| `/api/cctv?minX=…&minY=…&maxX=…&maxY=…` | 지도에 보이는 범위의 국도·고속도로 CCTV (국가교통정보센터 ITS, 없으면 VWorld) | `ITS_KEY` (또는 `VWORLD_KEY`, `VWORLD_DOMAIN`) |
 
-### CCTV 중계 (Cloudflare Workers)
-
-ITS(국가교통정보센터)와 VWorld는 Vercel 같은 클라우드 서버의 접속을 막습니다(진단 결과: 연결 시간 초과). 그래서 ITS CCTV 중계만 Cloudflare Workers에 맡깁니다. VWorld의 `LT_P_UTISCCTV`는 방범용 CCTV 위치만 있고 영상 주소가 없어서 쓰지 않습니다.
-
-1. dash.cloudflare.com에 가입하고 **Workers & Pages → Create → Create Worker**를 누릅니다. 이름을 `road-cctv`로 정하고 **Deploy**합니다.
-2. **Edit code**에서 `cloudflare/cctv-worker.js` 내용을 통째로 붙여 넣고 **Deploy**합니다.
-3. **Settings → Variables and Secrets**에 다음을 넣습니다.
-   - `ITS_KEY`: Secret
-   - `ALLOW_ORIGIN`: Text, `https://road-murex.vercel.app`
-4. `https://road-cctv.<계정>.workers.dev/?diag=1`을 열어 `"ok": true`와 CCTV 개수가 나오는지 봅니다.
-5. `road-map-config.js`의 `cctvUrl`에 Worker 주소를 넣습니다.
-
-진단: `/api/obs?diag=1`, `/api/cctv?diag=1`은 외부 API에 실제로 요청해서 응답 상태와 걸린 시간, 항목 이름을 보여 줍니다. 인증키 값은 보여 주지 않습니다.
-
-1. vercel.com에 GitHub 계정으로 로그인합니다.
-2. **Add New → Project**에서 `road` 저장소를 고릅니다.
-   - Framework Preset은 **Other**로 둡니다.
-   - Build Command와 Output Directory는 비워 둡니다.
-3. **Environment Variables**에 다음을 넣고 **Deploy**합니다.
-   - `KMA_AUTH_KEY`: 기상청 API허브 인증키(authKey)
-   - `DATA_GO_KR_KEY`: 공공데이터포털 일반 인증키(Decoding). 아직 없으면 나중에 넣어도 됩니다.
-   - `ITS_KEY`(CCTV용): 국가교통정보센터 오픈API 인증키. CCTV 정보 활용신청 필요
-   - `VWORLD_KEY`, `VWORLD_DOMAIN`(CCTV 대안, 선택): VWorld 인증키와 키를 발급받을 때 등록한 서비스 주소(예: `https://road-murex.vercel.app`). 넣은 뒤 `road-map-config.js`의 `cctv`를 `true`로 바꿉니다.
-   - `ALLOW_ORIGIN`(선택): `https://sukjashin.github.io`. GitHub Pages 사이트에서만 부를 수 있게 막습니다.
-4. 배포가 끝나면 `https://<프로젝트>.vercel.app/api/obs`를 열어 봅니다.
-   - 처음에는 1~2분 걸릴 수 있습니다.
-   - 지점별 `temp`, `hum`, `vis`가 나오면 성공입니다.
-5. `https://<프로젝트>.vercel.app/` 첫 화면이 바로 실시간 지도입니다. 운전자 안내 화면은 `/guide.html`에 있습니다.
-   - GitHub Pages 주소에서도 쓰려면 `road-map-config.js`의 `apiBase`에 Vercel 주소를 넣습니다.
-
-동작 방식
-
-- 기상청 API허브는 응답이 1분 넘게 걸리거나 가끔 오류(500)가 납니다. 그래서 Vercel이 결과를 **5분간 저장**합니다.
-- 그 뒤 30분까지는 **저장본을 먼저 보여 주고**, 뒤에서 새로 받아 옵니다.
-- 서버 위치는 서울(`icn1`)로 정해 두었습니다(`vercel.json`).
-- `api/obs.mjs`는 최대 120초까지 기다립니다. 배포할 때 시간 제한 오류가 나면 `vercel.json`에서 120을 60으로 줄입니다.
-- 시정의 원래 단위는 10m입니다(예: 339 → 3,390m). 함수가 m 단위로 바꿔서 줍니다.
 
 ### 첫 화면 수치 갱신
 
