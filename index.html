@@ -146,12 +146,6 @@ a{color:var(--ice)}
 .dest-detail .stats b{display:block;font-size:18px;color:var(--ink)}
 .dest-detail .stats b.d{color:var(--danger)}
 .dest-detail .stats small{font-size:11px;color:var(--muted)}
-.news h4{margin:12px 0 4px;font-size:14px;color:var(--ink)}
-.news-item{padding:10px 12px;border-radius:10px;background:var(--card);margin-top:6px}
-.news-item .meta{font-size:12px;color:var(--muted)}
-.news-item strong{display:block;font-size:14px;color:var(--ink);line-height:1.4}
-.news-item a{display:inline-block;margin-top:4px;font-size:13px;font-weight:700;text-decoration:none}
-.news-none{font-size:13px;color:var(--muted)}
 .note{margin:14px 2px 0;font-size:12px;color:var(--muted)}
 /* 경로 결빙 분석 */
 .route-box{margin-top:4px;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
@@ -215,13 +209,6 @@ a{color:var(--ice)}
   linear-gradient(180deg,var(--sky1) 0%,var(--sky2) 48%,var(--sky3) 100%)}
 @media (min-width:900px){ #homeView{background-size:max(100%,1100px) auto,auto,auto} }
 #homeView .view-in{position:relative;z-index:1;padding-bottom:min(46vw,300px)}
-.snow{position:fixed;left:0;right:0;top:calc(var(--top) + env(safe-area-inset-top));bottom:calc(var(--tab) + env(safe-area-inset-bottom));pointer-events:none;z-index:0;overflow:hidden}
-.snow i{position:absolute;inset:-100% 0 0 0;background-repeat:repeat;animation:snowfall linear infinite}
-.snow i:nth-child(1){background-image:radial-gradient(2.5px 2.5px at 20px 30px,#fff 50%,transparent 51%),radial-gradient(2px 2px at 120px 90px,#fff 50%,transparent 51%),radial-gradient(3px 3px at 200px 160px,#fff 50%,transparent 51%);background-size:240px 220px;animation-duration:14s;opacity:.9}
-.snow i:nth-child(2){background-image:radial-gradient(1.5px 1.5px at 60px 50px,#fff 50%,transparent 51%),radial-gradient(2px 2px at 160px 140px,#fff 50%,transparent 51%);background-size:200px 180px;animation-duration:22s;opacity:.7}
-.snow i:nth-child(3){background-image:radial-gradient(4px 4px at 90px 70px,rgba(255,255,255,.9) 50%,transparent 51%);background-size:320px 300px;animation-duration:10s;opacity:.6}
-@keyframes snowfall{from{transform:translate3d(0,0,0)}to{transform:translate3d(-30px,50%,0)}}
-@media (prefers-reduced-motion:reduce){ .snow i{animation:none} }
 .view[hidden]{display:none}
 .view-in{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .home-loc{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -234,6 +221,7 @@ a{color:var(--ice)}
 .lv-caution{background:#fff;color:#c27400;border:0;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .lv-safe{background:#fff;color:#0f9f8a;border:0;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .lv-none{background:var(--glass);color:#fff;border:1px solid var(--glass-line)}
+.home-cap{font-size:14px;font-weight:700;color:rgba(255,255,255,.9);margin-bottom:-10px}
 .home-big{font-size:clamp(64px,22vw,96px);font-weight:800;line-height:1;letter-spacing:-.04em;text-shadow:0 2px 12px rgba(0,0,0,.12)}
 .home-big small{font-size:.4em;font-weight:700;margin-left:4px;vertical-align:top;color:rgba(255,255,255,.85)}
 .home-sub{font-size:17px;line-height:1.55;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.12)}
@@ -274,14 +262,13 @@ a{color:var(--ice)}
 <header class="topbar">
   <div class="brand"><i aria-hidden="true"></i>도로결빙 실시간 지도</div>
   <span class="updated" id="updated">갱신 —</span>
-  <a class="home" href="guide.html">안내</a>
 </header>
 
 <div id="map" role="application" aria-label="도로 결빙 지도. 끌어서 이동, 휠이나 두 손가락으로 확대·축소, 키보드 방향키와 +/− 키도 됩니다."></div>
 
 <nav class="layers" aria-label="지도에 보일 자료">
   <button class="layer" type="button" data-layer="ice" aria-pressed="true">결빙 구간</button>
-  <button class="layer" type="button" data-layer="aws" aria-pressed="false">🌡 기온·시정</button>
+  <button class="layer" type="button" data-layer="aws" aria-pressed="false">🌡 기온·안개</button>
 </nav>
 
 <div class="legend" aria-label="범례">
@@ -290,7 +277,7 @@ a{color:var(--ice)}
   <span><i style="background:var(--safe)"></i>안전</span>
   <span class="aws-only"><i class="dot" style="background:#60a5fa"></i>기온 영하</span>
   <span class="aws-only"><i class="dot" style="background:#8796ad"></i>기온 영상</span>
-  <span class="aws-only">◆ 시정 관측 지점</span>
+  <span class="aws-only">◆ 가시거리 관측소</span>
   <span class="aws-only sub"><i class="dia" style="background:#ef4444"></i>1km 미만</span>
   <span class="aws-only sub"><i class="dia" style="background:#f59e0b"></i>1~5km</span>
   <span class="aws-only sub"><i class="dia" style="background:#2dd4bf"></i>5km 이상</span>
@@ -312,14 +299,13 @@ a{color:var(--ice)}
       <div class="route-res" id="routeRes" hidden></div>
     </section>
     <div id="destList"></div>
-    <p class="note">노면온도는 관측차량이 2023~2025년 새벽(4~8시)에 실제로 달리며 잰 값입니다. 국도번호는 노선 지도 기준 후보로, 확정 전입니다.</p>
+    <p class="note">노면온도는 기상청 관측차량이 2023~2025년 겨울 새벽(4~8시)에 실제로 달리며 잰 노면온도입니다.</p>
   </div>
 </aside>
 
 <div class="toast" id="toast" role="status" hidden></div>
 
 <section class="view" id="homeView" aria-label="홈">
-  <div class="snow" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="view-in">
     <div class="home-loc">
       <select id="homeArea" aria-label="내 방면"></select>
@@ -327,12 +313,13 @@ a{color:var(--ice)}
     </div>
     <div class="home-when" id="homeWhen"></div>
     <div class="home-level lv-none" id="homeLevel">확인 중…</div>
-    <div class="home-big num" id="homeBig">—<small>℃</small></div>
+    <div class="home-cap">새벽(4~8시) 이 방면 도로가 얼었던 비율</div>
+    <div class="home-big num" id="homeBig">—<small>%</small></div>
     <div class="home-sub" id="homeSub"></div>
     <div class="home-cards">
+      <div><span>지금 기온</span><b class="num" id="homeTemp">—</b><small id="homeTempAt"></small></div>
       <div><span>습도</span><b class="num" id="homeHum">—</b><small id="homeHumAt"></small></div>
-      <div><span>시정</span><b class="num" id="homeVis">—</b><small id="homeVisAt"></small></div>
-      <div><span>최저 노면(기록)</span><b class="num" id="homeMin">—</b><small id="homeMinAt"></small></div>
+      <div><span>가시거리</span><b class="num" id="homeVis">—</b><small id="homeVisAt"></small></div>
     </div>
     <a class="home-band" href="https://www.weather.go.kr/w/special-report/overall.do" target="_blank" rel="noopener">
       <span class="bi">⚠</span><span>기상특보 확인하기</span><span class="go">날씨누리 ↗</span>
@@ -500,23 +487,6 @@ const ROUTES = { north: [1, 24, 29], west: [1, 2, 13, 24], gwangju: [1, 13, 22, 
 const ORDER = ['north', 'west', 'gwangju', 'east'];
 const SHORT = { north: '장성·담양', west: '나주·무안·목포', gwangju: '광주 도심·산단', east: '순천·여수·광양' };
 
-/* 언론보도 (장면 5) — 날짜만 넣으면 2025.01.01 이전 기사는 자동으로 빠진다 */
-const PRESS_FROM = CFG.pressFrom || '2025.01.01';
-const PRESS = [
-  { area: ['west'], outlet: '뉴스핌', date: '2025.02.07', title: '무안광주고속도로 8중 추돌…블랙아이스 추정', url: 'https://www.newspim.com/news/view/20250207000755' },
-  { area: ['west', 'gwangju', 'north'], outlet: '아시아경제', date: '2024.01.24', title: '광주·전남 대설주의보 사흘째, 빙판길 사고 잇따라', url: 'https://www.asiae.co.kr/en/article/2024012411021675049' },
-  { area: ['all'], outlet: '경북일보', date: '2026.01.19', title: '블랙 아이스 사고 치사율, 평소보다 1.6배 높아', url: 'https://www.kyongbuk.co.kr/news/articleView.html?idxno=4062141' },
-  { area: ['all'], outlet: '데일리한국', date: '2022.12.08', title: '도로교통공단, 결빙 교통사고 치사율 전체 대비 1.5배', url: 'https://daily.hankooki.com/news/articleView.html?idxno=902107' }
-].filter(p => p.date >= PRESS_FROM);
-
-function newsFor(id){
-  const own = PRESS.filter(p => p.area.includes(id));
-  const nat = PRESS.filter(p => p.area.includes('all'));
-  const item = p => `<div class="news-item"><div class="meta">${esc(p.outlet)} · ${esc(p.date)}</div><strong>${esc(p.title)}</strong><a href="${esc(p.url)}" target="_blank" rel="noopener">기사 원문 ↗</a></div>`;
-  if(own.length) return own.map(item).join('');
-  return `<p class="news-none">이 방면 최근 기사 없음${nat.length ? ' — 아래는 전국 기사입니다.' : ''}</p>` + nat.map(item).join('');
-}
-
 /* ---------- 경로 결빙 분석 ----------
    길찾기 API 없이, 관측차량이 실제로 달린 도로(관측 경로)를 도로망으로 삼아 출발지→도착지 최단 경로를 찾고
    그 경로의 새벽(4~8시) 노면온도로 결빙 위험 구간을 분석한다. */
@@ -631,9 +601,9 @@ function analyzeRoute(){
       <li><b>${esc(fn)} → ${esc(tn)}</b> 새벽(4~8시) 관측 ${dawnDays.size}일: 위험 ${Math.round(seg.danger)}km · 주의 ${Math.round(seg.caution)}km · 안전 ${Math.round(seg.safe)}km${seg.none > 1 ? ` · 새벽 관측 없음 ${Math.round(seg.none)}km` : ''}${dawnDays.size && dawnDays.size < 3 ? ' <span style="color:var(--muted)">(관측일이 적어 참고용)</span>' : ''}</li>
       ${minT ? `<li>가장 차가웠던 노면: ${T(minT.t)} (${fd(minT.date)} ${esc(minT.hm)})</li>` : ''}
       <li>경로 1km 안 상습 결빙지점: <b>${hots.length}곳</b>${hots.length ? ' — ' + hots.slice(0, 3).map(h => esc(h.label)).join(', ') + (hots.length > 3 ? ' 등' : '') : ''}</li>
-      ${aws.length ? `<li>경로 주변 AWS ${aws.length}곳: 영하 ${coldAws}곳${fogAws ? ` · 시정 1km 미만 ${fogAws}곳` : ''} (지금 관측)</li>` : `<li>🌡 기온·시정을 켜면 경로 주변 AWS 현재값도 함께 봅니다.</li>`}
+      ${aws.length ? `<li>경로 주변 관측소 ${aws.length}곳: 지금 영하 ${coldAws}곳${fogAws ? ` · 안개 ${fogAws}곳` : ''}</li>` : `<li>🌡 기온·안개를 켜면 경로 주변 지금 날씨도 함께 봅니다.</li>`}
     </ul>
-    <p class="note" style="margin-top:8px">관측차량이 달린 도로로 찾은 참고 경로입니다. 실제 길안내 경로와 다를 수 있습니다.</p>
+    <p class="note" style="margin-top:8px">기상청 관측차량이 달린 도로로 찾은 참고 경로입니다. 실제 길안내 경로와 다를 수 있습니다.</p>
     <div class="route-links">
       <a href="https://www.weather.go.kr/w/special-report/overall.do" target="_blank" rel="noopener">⚠ 기상특보 보기</a>
       <a href="https://www.roadplus.co.kr" target="_blank" rel="noopener">🚚 로드플러스 교통정보</a>
@@ -655,7 +625,7 @@ corridors.forEach(c => {
   const btn = document.createElement('button');
   btn.type = 'button'; btn.className = 'dest'; btn.dataset.id = c.id; btn.setAttribute('aria-pressed', 'false');
   btn.innerHTML = `<div class="row1"><strong>${esc(SHORT[c.id] || c.name)} 방면</strong>${r.length ? `<span class="route">국도 ${r.join('·')}</span>` : ''}</div>
-    <div class="risk">새벽 결빙 위험 <b class="num">${pct(c.dawnDangerPct)}</b> · 최저 노면 <span class="num">${T(c.minRoad)}</span></div>`;
+    <div class="risk">새벽 결빙 위험 <b class="num">${pct(c.dawnDangerPct)}</b></div>`;
   btn.addEventListener('click', () => select(c.id));
   const det = document.createElement('div');
   det.className = 'dest-detail'; det.id = 'det-' + c.id; det.hidden = true;
@@ -663,8 +633,7 @@ corridors.forEach(c => {
       <div><b class="d num">${pct(c.dawnDangerPct)}</b><small>새벽 결빙 위험</small></div>
       <div><b class="d num">${T(c.minRoad)}</b><small>최저 노면</small></div>
       <div><b class="num">${c.hotspots}곳</b><small>반복 결빙 지점</small></div></div>
-    <div>${esc(c.desc)}. 새벽 ${c.dawnDays}일 관측${c.dawnDays < 4 ? ' (관측 일수가 적어 참고용)' : ''}.</div>
-    <div class="news"><h4>📰 언론보도 (${PRESS_FROM.slice(0, 4)}년 이후)</h4>${newsFor(c.id)}</div>`;
+    <div>${esc(c.desc)}. 새벽 ${c.dawnDays}일 관측${c.dawnDays < 4 ? ' (관측 일수가 적어 참고용)' : ''}.</div>`;
   list.append(btn, det);
 });
 const allBtn = document.createElement('button');
@@ -825,15 +794,15 @@ function awsPopup(s){
   if(s.src === 'fcst') return fcstPopup(s);
   const cold = s.temp != null && s.temp <= 0, wet = s.hum != null && s.hum >= 90, fog = s.vis != null && s.vis < 1000;
   if(!s.grid) s.grid = toGrid(s.lat, s.lon);
-  return `<div class="card-pop"><div class="k">AWS 실측${s.hasVis ? ' · ◆ 시정 관측 지점' : ''}${SAMPLE ? '<span class="demo-flag">예시 자료</span>' : ''}</div><h3>${esc(s.name)}</h3>
+  return `<div class="card-pop"><div class="k">기상청 관측소${s.hasVis ? ' · ◆ 가시거리 관측' : ''}${SAMPLE ? '<span class="demo-flag">예시 자료</span>' : ''}</div><h3>${esc(s.name)}</h3>
     <div class="two three"><div><span class="k">기온</span><b style="color:${cold ? '#2563eb' : '#13243f'}">${s.temp == null ? '—' : T(s.temp)}</b></div>
     <div><span class="k">습도</span><b>${s.hum == null ? '—' : Math.round(s.hum) + '%'}</b></div>
-    <div><span class="k">시정</span><b style="color:${s.vis == null ? '#13243f' : s.vis < 1000 ? '#e5484d' : s.vis < 5000 ? '#c27400' : '#13243f'}">${s.hasVis ? visTxt(s.vis) : '—'}</b></div></div>
+    <div><span class="k">가시거리</span><b style="color:${s.vis == null ? '#13243f' : s.vis < 1000 ? '#e5484d' : s.vis < 5000 ? '#c27400' : '#13243f'}">${s.hasVis ? visTxt(s.vis) : '—'}</b></div></div>
     ${fog ? '<p class="warn">시정 1km 미만 · 안개 주의</p>' : ''}
     ${cold && wet ? '<p class="warn">영하 + 습도 90% 이상 · 서리·결빙 주의</p>' : ''}
     ${s.hist ? spark(s.hist) : ''}
     ${CFG.fcstUrl ? `<div class="fc" data-grid="${esc(s.grid)}"><p class="when">앞으로 6시간 예보 불러오는 중…</p></div>` : ''}
-    <p class="when">${hm(s.time)} 관측 · 기상청${s.hasVis ? ` · 시정 ${hm(s.visTime || s.time)} 관측` : ' · 이 지점은 시정 관측 없음'}</p></div>`;
+    <p class="when">${hm(s.time)} 관측 · 기상청${s.hasVis ? ` · 가시거리 ${hm(s.visTime || s.time)}` : ''}</p></div>`;
 }
 function drawAws(){
   awsLayer.clearLayers();
@@ -880,14 +849,14 @@ function drawStationsOnly(){
       .bindTooltip(s.name, { direction: 'top', offset: [0, -4] })
       .bindPopup(`<div class="card-pop"><div class="k">AWS 지점 ${esc(s.id)}</div><h3>${esc(s.name)}</h3>
         <p class="when" style="color:#a9b6ca">${esc(s.addr || '')}</p>
-        <p class="warn">기온·시정은 기상청 API 연결 후 표시됩니다.</p></div>`, { maxWidth: 280 })
+        <p class="warn">지금 날씨는 연결 후 표시됩니다.</p></div>`, { maxWidth: 280 })
       .addTo(awsLayer);
   });
 }
 async function loadAws(){
   try {
     if(!CFG.awsUrl && CFG.fcstUrl){ awsData = await loadGridWeather(); drawAws(); stamp(); return; }
-    if(!CFG.awsUrl && !DEMO){ drawStationsOnly(); toast(`AWS 지점 ${STATIONS.length}곳 위치입니다. 기온·시정은 API 연결 후 표시됩니다.`); return; }
+    if(!CFG.awsUrl && !DEMO){ drawStationsOnly(); toast(`관측소 ${STATIONS.length}곳 위치입니다. 지금 날씨는 연결 후 표시됩니다.`); return; }
     if(DEMO && !CFG.awsUrl) awsData = demoAws();
     else {
       const r = await fetch(CFG.awsUrl, { cache: 'no-store' });
@@ -895,7 +864,7 @@ async function loadAws(){
       awsData = parseAws(await r.text(), STATIONS);
     }
     drawAws(); stamp();
-  } catch(e){ toast(`기온·시정 자료를 받지 못했습니다${e && e.message && !/^\d+$/.test(e.message) ? ` (${e.message})` : ''}. 잠시 후 다시 시도합니다.`); }
+  } catch(e){ toast(`지금 날씨를 받지 못했습니다${e && e.message && !/^\d+$/.test(e.message) ? ` (${e.message})` : ''}. 잠시 후 다시 시도합니다.`); }
 }
 
 
@@ -906,7 +875,7 @@ document.querySelectorAll('.layer').forEach(b => {
   if(!ready) b.insertAdjacentHTML('beforeend', '<small>준비 중</small>');
   else if(key === 'aws' && !CFG.awsUrl && !CFG.fcstUrl && !DEMO) b.insertAdjacentHTML('beforeend', '<small>위치만</small>');
   b.addEventListener('click', () => {
-    if(!ready){ toast('기온·시정은 기상청 인증키 신청 후 연결됩니다.'); return; }
+    if(!ready){ toast('지금 날씨는 연결 후 표시됩니다.'); return; }
     const on = b.getAttribute('aria-pressed') !== 'true';
     b.setAttribute('aria-pressed', String(on));
     const layer = LAYERS[key];
@@ -945,42 +914,38 @@ const nearestOf = (list, lat, lon) => list.reduce((b, s) => { const d = km(lat, 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 async function renderHome(){
   const area = homeAt.area, c = D.corridors.find(x => x.id === area.id);
-  const now = new Date();
-  $('#homeWhen').textContent = `${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}.(${WD[now.getDay()]}) ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} · ${homeAt.label}`;
-  const dawnPct = c ? c.dawnDangerPct : D.dawn.dangerPct, k10 = Math.round(dawnPct / 10);
-  const minRoad = c ? c.minRoad : D.overall.minRoad, minAt = c ? c.minAt : D.overall.minAt;
-  $('#homeMin').textContent = T(minRoad);
-  $('#homeMinAt').textContent = minAt ? fd(minAt.time.slice(0, 10)) : '';
+  const now = new Date(), hr = now.getHours();
+  $('#homeWhen').textContent = `${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}.(${WD[now.getDay()]}) ${String(hr).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} · ${homeAt.label}`;
+  const dawnPct = Math.round(c ? c.dawnDangerPct : D.dawn.dangerPct);
+  $('#homeBig').innerHTML = `${dawnPct}<small>%</small>`;
   const hotN = c ? c.hotspots : D.hotspots.length;
-  $('#homeHot').innerHTML = `<span class="bi">❄</span><span>새벽(4~8시) 관측 도로 <b>10km 중 ${k10}km</b> 결빙 · 상습지점 <b>${hotN}곳</b></span><span class="go">지도에서 보기 ›</span>`;
+  $('#homeHot').innerHTML = `<span class="bi">❄</span><span>자주 어는 곳 <b>${hotN}곳</b> 표시</span><span class="go">지도에서 보기 ›</span>`;
   const ok = await ensureObs();
-  const lv = $('#homeLevel'), big = $('#homeBig'), sub = $('#homeSub');
+  const lv = $('#homeLevel'), sub = $('#homeSub');
+  const setCard = (id, v, at, color) => { $(id).textContent = v; $(id).style.color = color || ''; $(id + 'At').textContent = at || ''; };
   if(!ok){
-    lv.className = 'home-level lv-none'; lv.textContent = '실측 자료를 받지 못했어요';
-    big.innerHTML = '—<small>℃</small>';
-    sub.innerHTML = `새벽(4~8시)엔 이 방면 관측 도로의 <b style="color:var(--danger)">${Math.round(dawnPct)}%</b>가 결빙 위험이었어요.`;
-    $('#homeHum').textContent = '—'; $('#homeVis').textContent = '—'; $('#homeHumAt').textContent = ''; $('#homeVisAt').textContent = '';
-    $('#homeSrc').textContent = '기온·습도·시정: 기상청 AWS 실측 (지금 연결되지 않음)';
+    lv.className = 'home-level lv-none'; lv.textContent = '지금 날씨를 받지 못했어요';
+    sub.textContent = '새벽 출발 전에는 교량·터널 출입구·그늘진 곳을 특히 조심하세요.';
+    ['#homeTemp', '#homeHum', '#homeVis'].forEach(id => setCard(id, '—'));
+    $('#homeSrc').textContent = '결빙 비율: 기상청 관측차량이 2023~2025년 겨울 새벽에 잰 노면온도';
     return;
   }
   const n = nearestOf(awsData.filter(s => s.temp != null), homeAt.lat, homeAt.lon);
   const v = nearestOf(awsData.filter(s => s.hasVis && s.vis != null), homeAt.lat, homeAt.lon);
-  const t = n.s.temp, h = n.s.hum;
-  let level, text;
-  if(t <= 0){ level = 'danger'; text = '지금 기온이 영하예요. 교량·터널 출입구·그늘진 곳은 이미 얼어 있을 수 있어요.'; }
-  else if(t <= 3 || (t <= 5 && h != null && h >= 90)){ level = 'caution'; text = '기온은 영상이어도 노면은 영하일 수 있어요 <em>(숨은 결빙)</em>.'; }
-  else { level = 'safe'; text = '지금은 노면 결빙 가능성이 낮아요.'; }
-  lv.className = 'home-level lv-' + level;
-  lv.textContent = { danger: '● 지금 결빙 위험', caution: '● 결빙 주의', safe: '● 지금은 안전' }[level];
-  big.innerHTML = `${t > 0 ? '' : t < 0 ? '−' : ''}${Math.abs(t).toFixed(1)}<small>℃</small>`;
-  big.style.color = '';
-  sub.innerHTML = `${text}<br><em>새벽(4~8시)엔 이 방면 관측 도로의 ${Math.round(dawnPct)}%가 결빙 위험이었어요.</em>`;
-  $('#homeHum').textContent = h == null ? '—' : Math.round(h) + '%';
-  $('#homeHumAt').textContent = `${n.s.name} · ${hm(n.s.time)}`;
-  $('#homeVis').textContent = v ? visTxt(v.s.vis) : '—';
-  $('#homeVis').style.color = v && v.s.vis < 1000 ? 'var(--caution)' : '';
-  $('#homeVisAt').textContent = v ? `${v.s.name} · ${Math.round(v.d)}km` : '시정 관측 없음';
-  $('#homeSrc').textContent = `기온·습도: 가장 가까운 AWS(${n.s.name}, ${Math.round(n.d)}km) 실측 · 시정: 가까운 유인관측소 · 최저 노면: 관측차량 기록`;
+  const t = n.s.temp, h = n.s.hum, fog = v && v.s.vis < 1000;
+  const night = hr >= 18 || hr < 9;
+  let level, badge, text;
+  if(t <= 0){ level = 'danger'; badge = '● 지금 결빙 위험'; text = '기온이 영하예요. 교량·터널 출입구·그늘진 곳은 이미 얼어 있을 수 있어요.'; }
+  else if(t <= 3 || (t <= 5 && h != null && h >= 90)){ level = 'caution'; badge = '● 결빙 주의'; text = '기온은 영상이어도 길은 얼어 있을 수 있어요.'; }
+  else if(!night){ level = 'none'; badge = '● 낮에는 녹아요'; text = '새벽에는 다시 얼 수 있어요. 출발 전에 다시 확인하세요.'; }
+  else { level = 'safe'; badge = '● 지금은 결빙 걱정 적어요'; text = '그래도 다리 위와 그늘진 곳은 조심하세요.'; }
+  if(fog) text += ' 안개로 앞이 잘 안 보여요.';
+  lv.className = 'home-level lv-' + level; lv.textContent = badge;
+  sub.textContent = text;
+  setCard('#homeTemp', T(t), n.s.name, t <= 0 ? '#dbeafe' : '');
+  setCard('#homeHum', h == null ? '—' : Math.round(h) + '%', n.s.name);
+  setCard('#homeVis', v ? visTxt(v.s.vis) : '—', v ? (fog ? '안개 주의' : v.s.name) : '');
+  $('#homeSrc').textContent = `지금 날씨: 기상청 ${n.s.name} 관측소 (${hm(n.s.time)}) · 결빙 비율: 기상청 관측차량이 2023~2025년 겨울 새벽에 잰 노면온도`;
 }
 function homeArea(id, label){
   const a = HOME_AREAS.find(x => x.id === id) || HOME_AREAS[0];
@@ -1026,7 +991,7 @@ function setTab(name){
 document.querySelectorAll('.tabbar [data-tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
 
 stamp();
-if(SAMPLE) toast(CFG.sampleNotice || '예시 자료 모드입니다. 기온·시정 값은 실제 관측이 아닙니다.', 5000);
+if(SAMPLE) toast(CFG.sampleNotice || '예시 자료 모드입니다. 날씨 값은 실제 관측이 아닙니다.', 5000);
 </script>
 </body>
 </html>
