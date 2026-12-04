@@ -182,3 +182,38 @@ export async function diagnose(env, now = Date.now()){
   }
   return out;
 }
+
+/* ---------- 단기예보(동네예보): 앞으로 약 3일, 1시간 간격 기온(TMP) ---------- */
+// 기준시각 02·05·08·11·14·17·20·23시, 10분 뒤 제공
+export function vilageBase(now = Date.now(), back = 0){
+  const hours = [2, 5, 8, 11, 14, 17, 20, 23];
+  let t = kst(now - 10 * 60e3);
+  let ms = now - 10 * 60e3, h = +t.hh;
+  let pick = [...hours].reverse().find(x => x <= h);
+  if(pick == null){ ms -= 24 * 3600e3; t = kst(ms); pick = 23; }
+  let idx = hours.indexOf(pick) - back;
+  while(idx < 0){ idx += hours.length; ms -= 24 * 3600e3; }
+  t = kst(ms);
+  return { base_date: t.date, base_time: pad(hours[idx]) + '00' };
+}
+export async function vfcst(env, nx, ny){
+  for(const back of [0, 1]){
+    const base = vilageBase(Date.now(), back);
+    const out = await cached(`vil/${base.base_date}${base.base_time}/${nx},${ny}`, async () => {
+      let key = env.DATA_GO_KR_KEY || '';
+      if(key.includes('%')) key = decodeURIComponent(key);
+      const u = new URL(`${API}/getVilageFcst`);
+      Object.entries({ serviceKey: key.trim(), pageNo: 1, numOfRows: 1000, dataType: 'JSON', ...base, nx, ny }).forEach(([k, v]) => u.searchParams.set(k, v));
+      const r = await fetch(u.toString(), { signal: AbortSignal.timeout(20e3) });
+      const text = await r.text();
+      let j; try { j = JSON.parse(text); } catch(e){ throw new Error((text.match(/<returnAuthMsg>([^<]+)/) || [])[1] || `HTTP ${r.status}`); }
+      const head = j.response?.header || {};
+      if(head.resultCode === '03') return null;
+      if(head.resultCode !== '00') throw new Error(head.resultMsg || '기상청 응답 오류');
+      const items = j.response.body.items.item || [];
+      return items.filter(i => i.category === 'TMP').map(i => ({ time: isoKst(i.fcstDate + i.fcstTime), t: +i.fcstValue }));
+    });
+    if(out) return out;
+  }
+  return [];
+}
