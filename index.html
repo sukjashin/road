@@ -221,6 +221,14 @@ a{color:var(--ice)}
 .lv-caution{background:#fff;color:#c27400;border:0;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .lv-safe{background:#fff;color:#0f9f8a;border:0;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .lv-none{background:var(--glass);color:#fff;border:1px solid var(--glass-line)}
+.home-q{margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em;color:#fff}
+.home-trip{display:flex;flex-direction:column;gap:8px}
+.trip-row{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center}
+.trip-row2{display:grid;grid-template-columns:1fr auto;gap:6px}
+.home-trip select{min-width:0;height:48px;padding:0 12px;border-radius:14px;border:1px solid var(--glass-line);background:var(--glass);color:#fff;font:inherit;font-size:16px;font-weight:800}
+.home-trip select option{color:var(--ink)}
+.home-trip button{height:48px;padding:0 12px;border-radius:14px;border:1px solid var(--glass-line);background:transparent;color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+#tripSwap{width:40px;padding:0;border-radius:50%;height:40px}
 .home-cap{font-size:14px;font-weight:700;color:rgba(255,255,255,.9);margin-bottom:-10px}
 .home-big{font-size:clamp(64px,22vw,96px);font-weight:800;line-height:1;letter-spacing:-.04em;text-shadow:0 2px 12px rgba(0,0,0,.12)}
 .home-big small{font-size:.4em;font-weight:700;margin-left:4px;vertical-align:top;color:rgba(255,255,255,.85)}
@@ -307,18 +315,25 @@ a{color:var(--ice)}
 
 <section class="view" id="homeView" aria-label="홈">
   <div class="view-in">
-    <div class="home-loc">
-      <select id="homeArea" aria-label="내 방면"></select>
-      <button type="button" id="homeLocate">📍 내 위치</button>
+    <h2 class="home-q">언제, 어디로 가세요?</h2>
+    <div class="home-trip">
+      <div class="trip-row">
+        <select id="tripFrom" aria-label="출발지"></select>
+        <button type="button" id="tripSwap" aria-label="출발지와 도착지 바꾸기">⇄</button>
+        <select id="tripTo" aria-label="도착지"></select>
+      </div>
+      <div class="trip-row2">
+        <select id="tripWhen" aria-label="출발 시각"></select>
+        <button type="button" id="homeLocate">📍 내 위치에서</button>
+      </div>
     </div>
-    <div class="home-when" id="homeWhen"></div>
     <div class="home-level lv-none" id="homeLevel">확인 중…</div>
-    <div class="home-cap">새벽(4~8시) 이 방면 도로가 얼었던 비율</div>
+    <div class="home-cap" id="homeCap">이 길이 새벽(4~8시)에 얼었던 비율</div>
     <div class="home-big num" id="homeBig">—<small>%</small></div>
     <div class="home-sub" id="homeSub"></div>
     <div class="home-cards">
+      <div><span id="homeFcstLabel">출발 때 기온</span><b class="num" id="homeFcst">—</b><small id="homeFcstAt"></small></div>
       <div><span>지금 기온</span><b class="num" id="homeTemp">—</b><small id="homeTempAt"></small></div>
-      <div><span>습도</span><b class="num" id="homeHum">—</b><small id="homeHumAt"></small></div>
       <div><span>가시거리</span><b class="num" id="homeVis">—</b><small id="homeVisAt"></small></div>
     </div>
     <a class="home-band" href="https://www.weather.go.kr/w/special-report/overall.do" target="_blank" rel="noopener">
@@ -326,8 +341,8 @@ a{color:var(--ice)}
     </a>
     <button type="button" class="home-band" id="homeHot" style="text-align:left;font:inherit;cursor:pointer"></button>
     <div class="home-actions">
-      <button type="button" class="pri" data-go="map">🗺 결빙 지도 보기</button>
-      <button type="button" data-go="route">🛣 내 경로 분석</button>
+      <button type="button" class="pri" id="homeShowRoute">🗺 이 길 지도에서 보기</button>
+      <button type="button" data-go="map">❄ 전체 결빙 지도</button>
     </div>
     <p class="home-src" id="homeSrc"></p>
   </div>
@@ -892,14 +907,7 @@ document.querySelectorAll('.layer').forEach(b => {
 });
 
 /* ---------- 홈: 오늘 내 길 (날씨알리미 첫 화면처럼 — 큰 숫자 하나, 카드 셋, 특보 띠) ---------- */
-const HOME_AREAS = [
-  { id: 'all', name: '전남광주 전체', lat: 35.160, lon: 126.851 },
-  { id: 'north', name: '장성·담양 방면', lat: 35.302, lon: 126.785 },
-  { id: 'west', name: '나주·무안·목포 방면', lat: 35.016, lon: 126.711 },
-  { id: 'gwangju', name: '광주 도심·산단', lat: 35.160, lon: 126.851 },
-  { id: 'east', name: '순천·여수·광양 방면', lat: 34.950, lon: 127.487 }
-];
-let homeAt = null;   // { lat, lon, area }
+let trip = null;   // { fi, ti, when: Date|null }
 async function ensureObs(){
   if(awsData.length) return true;
   try {
@@ -910,68 +918,104 @@ async function ensureObs(){
     return awsData.length > 0;
   } catch(e){ return false; }
 }
-const nearestOf = (list, lat, lon) => list.reduce((b, s) => { const d = km(lat, lon, s.lat, s.lon); return !b || d < b.d ? { s, d } : b; }, null);
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
+// 출발 시각 고르기: 지금, 그리고 다가오는 새벽 4·5·6시와 아침 7시
+function whenOptions(){
+  const now = new Date(), out = [['now', '지금 출발', null]];
+  for(const h of [4, 5, 6, 7]){
+    const d = new Date(now); d.setMinutes(0, 0, 0); d.setHours(h);
+    if(d <= now) d.setDate(d.getDate() + 1);
+    const day = d.getDate() === now.getDate() ? '오늘' : `내일(${WD[d.getDay()]})`;
+    out.push([String(h), `${day} ${h < 7 ? '새벽' : '아침'} ${h}시`, d]);
+  }
+  return out;
+}
+// 출발지→도착지 경로 통계 (지도에 그리지 않음)
+function routeStats(fi, ti){
+  const [, fla, flo] = ROUTE_PLACES[fi], [, tla, tlo] = ROUTE_PLACES[ti];
+  const path = shortestPath(nearestNode(fla, flo).key, nearestNode(tla, tlo).key);
+  if(!path) return null;
+  const { nodes } = routeNet(), pts = path.map(k => nodes.get(k));
+  let total = 0, danger = 0, obs = 0;
+  for(let i = 1; i < pts.length; i++){
+    const a = pts[i - 1], b = pts[i], d = km(a.lat, a.lon, b.lat, b.lon); total += d;
+    if(b.sev !== 'none'){ obs += d; danger += d * b.fd; }
+  }
+  const near = (la, lo, r) => pts.some(n => km(la, lo, n.lat, n.lon) < r);
+  return { pts, total, dangerPct: obs ? Math.round(danger / obs * 100) : null,
+    hots: D.hotspots.filter(h => near(h.lat, h.lon, 1)), near };
+}
+async function routeForecast(pts, when){
+  if(!CFG.fcstUrl || !when) return null;
+  const sample = [pts[0], pts[Math.floor(pts.length / 2)], pts[pts.length - 1]];
+  const grids = [...new Set(sample.map(n => toGrid(n.lat, n.lon)))];
+  try {
+    const j = await getJSON(`${CFG.fcstUrl.replace(/\/+$/, '')}/vfcst?g=${grids.join(';')}`);
+    const hourKey = `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, '0')}-${String(when.getDate()).padStart(2, '0')}T${String(when.getHours()).padStart(2, '0')}:00`;
+    const temps = grids.map(g => (Array.isArray(j[g]) ? j[g] : []).find(r => String(r.time).startsWith(hourKey))?.t).filter(v => v != null);
+    return temps.length ? Math.min(...temps) : null;
+  } catch(e){ return null; }
+}
 async function renderHome(){
-  const area = homeAt.area, c = D.corridors.find(x => x.id === area.id);
-  const now = new Date(), hr = now.getHours();
-  $('#homeWhen').textContent = `${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}.(${WD[now.getDay()]}) ${String(hr).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} · ${homeAt.label}`;
-  const dawnPct = Math.round(c ? c.dawnDangerPct : D.dawn.dangerPct);
-  $('#homeBig').innerHTML = `${dawnPct}<small>%</small>`;
-  const hotN = c ? c.hotspots : D.hotspots.length;
-  $('#homeHot').innerHTML = `<span class="bi">❄</span><span>자주 어는 곳 <b>${hotN}곳</b> 표시</span><span class="go">지도에서 보기 ›</span>`;
-  const ok = await ensureObs();
+  const { fi, ti, when } = trip;
+  const [fn] = ROUTE_PLACES[fi], [tn] = ROUTE_PLACES[ti];
   const lv = $('#homeLevel'), sub = $('#homeSub');
   const setCard = (id, v, at, color) => { $(id).textContent = v; $(id).style.color = color || ''; $(id + 'At').textContent = at || ''; };
-  if(!ok){
-    lv.className = 'home-level lv-none'; lv.textContent = '지금 날씨를 받지 못했어요';
-    sub.textContent = '새벽 출발 전에는 교량·터널 출입구·그늘진 곳을 특히 조심하세요.';
-    ['#homeTemp', '#homeHum', '#homeVis'].forEach(id => setCard(id, '—'));
-    $('#homeSrc').textContent = '결빙 비율: 기상청 관측차량이 2023~2025년 겨울 새벽에 잰 노면온도';
-    return;
-  }
-  const n = nearestOf(awsData.filter(s => s.temp != null), homeAt.lat, homeAt.lon);
-  const v = nearestOf(awsData.filter(s => s.hasVis && s.vis != null), homeAt.lat, homeAt.lon);
-  const t = n.s.temp, h = n.s.hum, fog = v && v.s.vis < 1000;
-  const night = hr >= 18 || hr < 9;
+  if(fi === ti){ lv.className = 'home-level lv-none'; lv.textContent = '출발지와 도착지를 다르게 골라 주세요'; return; }
+  const st = routeStats(fi, ti);
+  if(!st){ lv.className = 'home-level lv-none'; lv.textContent = '두 곳을 잇는 관측 도로가 없어요'; return; }
+  $('#homeBig').innerHTML = st.dangerPct == null ? '—<small>%</small>' : `${st.dangerPct}<small>%</small>`;
+  $('#homeHot').innerHTML = `<span class="bi">❄</span><span>${esc(fn)} → ${esc(tn)} 약 ${Math.round(st.total)}km · 자주 어는 곳 <b>${st.hots.length}곳</b></span><span class="go">지도에서 보기 ›</span>`;
+  const [ok, fc] = await Promise.all([ensureObs(), routeForecast(st.pts, when)]);
+  const aws = ok ? awsData.filter(s => s.temp != null && st.near(s.lat, s.lon, 5)) : [];
+  const coldest = aws.reduce((b, s) => !b || s.temp < b.temp ? s : b, null);
+  const foggy = aws.filter(s => s.hasVis && s.vis != null).reduce((b, s) => !b || s.vis < b.vis ? s : b, null);
+  // 판단: 출발 시각 예보가 있으면 예보, 없으면 지금 경로에서 가장 추운 관측소
+  const nowH = new Date().getHours(), night = nowH >= 18 || nowH < 9;
+  const basis = fc != null ? fc : coldest ? coldest.temp : null;
+  const whenLabel = when ? $('#tripWhen').selectedOptions[0].textContent : '지금';
   let level, badge, text;
-  if(t <= 0){ level = 'danger'; badge = '● 지금 결빙 위험'; text = '기온이 영하예요. 교량·터널 출입구·그늘진 곳은 이미 얼어 있을 수 있어요.'; }
-  else if(t <= 3 || (t <= 5 && h != null && h >= 90)){ level = 'caution'; badge = '● 결빙 주의'; text = '기온은 영상이어도 길은 얼어 있을 수 있어요.'; }
-  else if(!night){ level = 'none'; badge = '● 낮에는 녹아요'; text = '새벽에는 다시 얼 수 있어요. 출발 전에 다시 확인하세요.'; }
-  else { level = 'safe'; badge = '● 지금은 결빙 걱정 적어요'; text = '그래도 다리 위와 그늘진 곳은 조심하세요.'; }
-  if(fog) text += ' 안개로 앞이 잘 안 보여요.';
-  lv.className = 'home-level lv-' + level; lv.textContent = badge;
-  sub.textContent = text;
-  setCard('#homeTemp', T(t), n.s.name, t <= 0 ? '#dbeafe' : '');
-  setCard('#homeHum', h == null ? '—' : Math.round(h) + '%', n.s.name);
-  setCard('#homeVis', v ? visTxt(v.s.vis) : '—', v ? (fog ? '안개 주의' : v.s.name) : '');
-  $('#homeSrc').textContent = `지금 날씨: 기상청 ${n.s.name} 관측소 (${hm(n.s.time)}) · 결빙 비율: 기상청 관측차량이 2023~2025년 겨울 새벽에 잰 노면온도`;
-}
-function homeArea(id, label){
-  const a = HOME_AREAS.find(x => x.id === id) || HOME_AREAS[0];
-  homeAt = { lat: a.lat, lon: a.lon, area: a, label: label || a.name };
-  try { localStorage.setItem('roadmap-home', a.id); } catch(e) {}
-  renderHome();
+  if(basis == null){ level = 'none'; badge = '● 날씨를 받지 못했어요'; text = '교량·터널 출입구·그늘진 곳을 특히 조심하세요.'; }
+  else if(basis <= 0){ level = 'danger'; badge = `● ${whenLabel} 결빙 위험`; text = `${fc != null ? '출발 때 영하로 예상돼요' : '지금 이 길에 영하인 곳이 있어요'}. 교량·터널 출입구·그늘진 곳은 얼어 있을 수 있어요.`; }
+  else if(basis <= 3){ level = 'caution'; badge = `● ${whenLabel} 결빙 주의`; text = '기온은 영상이어도 길은 얼어 있을 수 있어요.'; }
+  else if(fc == null && !night){ level = 'none'; badge = '● 낮에는 녹아요'; text = '새벽 출발이면 출발 시각을 골라 다시 확인하세요.'; }
+  else { level = 'safe'; badge = `● ${whenLabel} 결빙 걱정 적어요`; text = '그래도 다리 위와 그늘진 곳은 조심하세요.'; }
+  if(foggy && foggy.vis < 1000) text += ' 안개로 앞이 잘 안 보이는 곳이 있어요.';
+  lv.className = 'home-level lv-' + level; lv.textContent = badge; sub.textContent = text;
+  setCard('#homeFcst', fc != null ? T(fc) : '—', fc != null ? `${whenLabel} · 이 길 최저` : (when ? '예보 연결 전' : '시각을 고르세요'), fc != null && fc <= 0 ? '#dbeafe' : '');
+  setCard('#homeTemp', coldest ? T(coldest.temp) : '—', coldest ? `${coldest.name} (이 길 최저)` : '');
+  setCard('#homeVis', foggy ? visTxt(foggy.vis) : '—', foggy ? (foggy.vis < 1000 ? '안개 주의 · ' : '') + foggy.name : '관측소 없음');
+  $('#homeSrc').textContent = '얼었던 비율: 기상청 관측차량이 2023~2025년 겨울 새벽에 잰 노면온도 · 지금 기온: 이 길 5km 안 기상청 관측소' + (fc != null ? ' · 예상 기온: 기상청 단기예보' : '');
 }
 (function homeUi(){
-  const sel = $('#homeArea');
-  HOME_AREAS.forEach(a => sel.add(new Option(a.name, a.id)));
-  let saved = 'all'; try { saved = localStorage.getItem('roadmap-home') || localStorage.getItem('roadmap-dest') || 'all'; } catch(e) {}
-  sel.value = HOME_AREAS.some(a => a.id === saved) ? saved : 'all';
-  sel.addEventListener('change', () => homeArea(sel.value));
+  const f = $('#tripFrom'), t = $('#tripTo'), w = $('#tripWhen');
+  ROUTE_PLACES.forEach(([n], i) => { f.add(new Option(n, i)); t.add(new Option(n, i)); });
+  const fillWhen = () => { const cur = w.value; w.innerHTML = ''; whenOptions().forEach(([v, label]) => w.add(new Option(label, v))); if(cur && [...w.options].some(o => o.value === cur)) w.value = cur; };
+  fillWhen();
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem('roadmap-trip') || '{}'); } catch(e) {}
+  f.value = saved.fi ?? 0; t.value = saved.ti ?? 10; w.value = saved.w && [...w.options].some(o => o.value === saved.w) ? saved.w : (new Date().getHours() >= 9 ? '5' : 'now');
+  const apply = () => {
+    const opt = whenOptions().find(([v]) => v === w.value);
+    trip = { fi: +f.value, ti: +t.value, when: opt ? opt[2] : null };
+    try { localStorage.setItem('roadmap-trip', JSON.stringify({ fi: trip.fi, ti: trip.ti, w: w.value })); } catch(e) {}
+    renderHome();
+  };
+  [f, t, w].forEach(el => el.addEventListener('change', apply));
+  $('#tripSwap').addEventListener('click', () => { const v = f.value; f.value = t.value; t.value = v; apply(); });
   $('#homeLocate').addEventListener('click', () => {
     if(!navigator.geolocation){ toast('이 기기에서는 위치를 확인할 수 없습니다.'); return; }
     navigator.geolocation.getCurrentPosition(p => {
-      const { latitude: lat, longitude: lon } = p.coords;
-      const c = D.corridors.find(x => { const [[a, b], [cc, d]] = [x.bounds[0], x.bounds[1]]; return lat >= Math.min(a, cc) && lat <= Math.max(a, cc) && lon >= Math.min(b, d) && lon <= Math.max(b, d); });
-      const area = HOME_AREAS.find(x => x.id === (c ? c.id : 'all'));
-      homeAt = { lat, lon, area, label: '내 위치' }; renderHome();
+      const { latitude: la, longitude: lo } = p.coords;
+      let bi = 0, bd = 1e9; ROUTE_PLACES.forEach(([, a, b], i) => { const d = km(la, lo, a, b); if(d < bd){ bd = d; bi = i; } });
+      f.value = bi; apply(); toast(`가장 가까운 출발지: ${ROUTE_PLACES[bi][0]} (${Math.round(bd)}km)`);
     }, () => toast('위치를 확인할 수 없습니다. 위치 권한을 확인해 주세요.'), { timeout: 10000 });
   });
-  $('#homeHot').addEventListener('click', () => { setTab('map'); select(homeAt.area.id); });
+  const showRoute = () => { $('#routeFrom').value = f.value; $('#routeTo').value = t.value; setTab('map'); setTimeout(analyzeRoute, 120); };
+  $('#homeShowRoute').addEventListener('click', showRoute);
+  $('#homeHot').addEventListener('click', showRoute);
   document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.go)));
-  homeArea(sel.value);
-  setInterval(() => { if(!$('#homeView').hidden){ awsData = []; renderHome(); } }, 10 * 60000);
+  apply();
+  setInterval(() => { if(!$('#homeView').hidden){ fillWhen(); awsData = []; apply(); } }, 10 * 60000);
 })();
 
 /* ---------- 탭 메뉴 ---------- */
@@ -979,7 +1023,7 @@ function setTab(name){
   document.querySelectorAll('.tabbar [data-tab]').forEach(b => { if(b.dataset.tab === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $('#homeView').hidden = name !== 'home';
   $('#infoView').hidden = name !== 'info';
-  if(name === 'home') renderHome();
+  if(name === 'home' && trip) renderHome();
   if(['map', 'route'].includes(name)) setTimeout(() => map.invalidateSize(), 50);
   const sheet = $('#sheet');
   if(name === 'route'){
