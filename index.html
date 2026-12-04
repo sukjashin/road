@@ -154,6 +154,26 @@ a{color:var(--ice)}
 .news-item a{display:inline-block;margin-top:4px;font-size:13px;font-weight:700;text-decoration:none}
 .news-none{font-size:13px;color:var(--muted)}
 .note{margin:14px 2px 0;font-size:12px;color:var(--muted)}
+/* 경로 결빙 분석 */
+.route-box{margin-top:4px;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.route-box h3{margin:0 0 8px;font-size:15px;font-weight:800}
+.route-row{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center}
+.route-row select{min-width:0;height:42px;padding:0 8px;border-radius:10px;border:1px solid var(--line);background:#0f1b30;color:var(--ink);font:inherit;font-size:14px}
+.route-row .swap{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--sub);cursor:pointer}
+.route-go{width:100%;min-height:44px;margin-top:8px;border:0;border-radius:10px;background:var(--ice);color:#06263a;font:inherit;font-weight:800;cursor:pointer}
+.route-res{margin-top:10px;font-size:14px;color:var(--sub)}
+.route-res[hidden]{display:none}
+.route-res .big{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+.route-res .big div{padding:8px;border-radius:10px;background:#0f1b30;text-align:center}
+.route-res .big b{display:block;font-size:18px;color:var(--ink)}
+.route-res .big b.d{color:var(--danger)}
+.route-res .big small{font-size:11px;color:var(--muted)}
+.route-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:4px 0 8px;background:#2a3954}
+.route-bar i{display:block;height:100%}
+.route-res ul{margin:4px 0 0;padding-left:18px}
+.route-res li{margin:2px 0}
+.route-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.route-links a{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);color:var(--ice);text-decoration:none;font-size:13px;font-weight:700}
 
 .toast{position:fixed;z-index:1200;left:50%;top:calc(var(--top) + env(safe-area-inset-top) + 64px);transform:translateX(-50%);max-width:calc(100vw - 32px);
   padding:10px 14px;border-radius:12px;background:#1a2846;border:1px solid var(--line);font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
@@ -209,6 +229,16 @@ a{color:var(--ice)}
     <h2>내 목적지 방면 <span id="grabHint">당겨서 펼치기 ▲</span></h2>
   </button>
   <div class="sheet-body" id="sheetBody">
+    <section class="route-box" aria-labelledby="routeTitle">
+      <h3 id="routeTitle">🛣 내 경로 결빙 분석</h3>
+      <div class="route-row">
+        <select id="routeFrom" aria-label="출발지"></select>
+        <button class="swap" type="button" id="routeSwap" aria-label="출발지와 도착지 바꾸기">⇄</button>
+        <select id="routeTo" aria-label="도착지"></select>
+      </div>
+      <button class="route-go" type="button" id="routeGo">경로 결빙 분석</button>
+      <div class="route-res" id="routeRes" hidden></div>
+    </section>
     <div id="destList"></div>
     <p class="note">노면온도는 관측차량이 2023~2025년 새벽(4~8시)에 실제로 달리며 잰 값입니다. 국도번호는 노선 지도 기준 후보로, 확정 전입니다.</p>
   </div>
@@ -366,6 +396,137 @@ function newsFor(id){
   if(own.length) return own.map(item).join('');
   return `<p class="news-none">이 방면 최근 기사 없음${nat.length ? ' — 아래는 전국 기사입니다.' : ''}</p>` + nat.map(item).join('');
 }
+
+/* ---------- 경로 결빙 분석 ----------
+   길찾기 API 없이, 관측차량이 실제로 달린 도로(관측 경로)를 도로망으로 삼아 출발지→도착지 최단 경로를 찾고
+   그 경로의 새벽(4~8시) 노면온도로 결빙 위험 구간을 분석한다. */
+const ROUTE_PLACES = [
+  ['광주 도심', 35.160, 126.851], ['광주 첨단', 35.222, 126.845], ['광주 하남산단', 35.190, 126.800], ['광주 평동산단', 35.110, 126.750],
+  ['장성', 35.302, 126.785], ['담양', 35.321, 126.988], ['나주', 35.016, 126.711], ['함평', 35.066, 126.517],
+  ['무안', 34.990, 126.481], ['남악', 34.810, 126.460], ['목포', 34.812, 126.392], ['대불산단', 34.770, 126.430],
+  ['화순', 35.064, 126.987], ['곡성', 35.282, 127.292], ['보성', 34.771, 127.080], ['벌교', 34.840, 127.340],
+  ['고흥', 34.611, 127.285], ['순천', 34.950, 127.487], ['여수', 34.760, 127.662], ['강진', 34.642, 126.767]
+];
+const km = (a, b, c, d) => { const t = Math.PI / 180, x = (c - a) * t, y = (d - b) * t * Math.cos((a + c) / 2 * t); return 6371 * Math.hypot(x, y); };
+const fd = s => { const [y, m, d] = String(s).split('-'); return `${y}. ${+m}. ${+d}.`; };
+let ROUTE_NET = null;
+function routeNet(){
+  if(ROUTE_NET) return ROUTE_NET;
+  const G = 0.003, key = (la, lo) => Math.round(la / G) + ',' + Math.round(lo / G);
+  const nodes = new Map(), adj = new Map();
+  const link = (a, b, w) => { if(a === b) return; (adj.get(a) || adj.set(a, new Map()).get(a)).set(b, w); (adj.get(b) || adj.set(b, new Map()).get(b)).set(a, w); };
+  D.tracks.forEach(t => {
+    let prev = null;
+    t.pts.forEach(p => {
+      const k = key(p[0], p[1]);
+      if(!nodes.has(k)) nodes.set(k, { la: 0, lo: 0, n: 0, dawn: [], days: new Set(), min: null });
+      const nd = nodes.get(k); nd.la += p[0]; nd.lo += p[1]; nd.n++;
+      const h = +p[4].slice(0, 2);
+      if(h >= 4 && h <= 8 && p[2] != null){ nd.dawn.push(p[2]); nd.days.add(t.date); }
+      if(p[2] != null && (nd.min == null || p[2] < nd.min.t)) nd.min = { t: p[2], date: t.date, hm: p[4] };
+      if(prev && prev.k !== k && km(prev.p[0], prev.p[1], p[0], p[1]) < 2) link(prev.k, k, km(prev.p[0], prev.p[1], p[0], p[1]));
+      prev = { k, p };
+    });
+  });
+  nodes.forEach(n => { n.lat = n.la / n.n; n.lon = n.lo / n.n;
+    const d = n.dawn;
+    // 비율로 계산: 같은 곳을 여러 날 달렸으면 그 중 위험·주의였던 날의 비율
+    n.fd = d.length ? d.filter(v => v <= D.criteria.danger).length / d.length : 0;
+    n.fc = d.length ? d.filter(v => v > D.criteria.danger && v <= D.criteria.caution).length / d.length : 0;
+    n.sev = !d.length ? 'none' : d.filter(v => v <= D.criteria.danger).length / d.length >= .5 ? 'danger'
+      : d.filter(v => v <= D.criteria.caution).length / d.length >= .5 ? 'caution' : 'safe'; });
+  // 관측이 끊긴 곳(3km 이내)은 이어 준다 — 서로 다른 날 달린 경로를 하나의 도로망으로
+  const keys = [...nodes.keys()], comp = new Map();
+  const label = () => { comp.clear(); let id = 0; keys.forEach(k => { if(comp.has(k)) return; const st = [k]; comp.set(k, id);
+    while(st.length){ const x = st.pop(); (adj.get(x) || new Map()).forEach((_, y) => { if(!comp.has(y)){ comp.set(y, id); st.push(y); } }); } id++; }); };
+  label();
+  const cell = new Map(); keys.forEach(k => { const n = nodes.get(k), c = Math.floor(n.lat / .03) + ',' + Math.floor(n.lon / .03); (cell.get(c) || cell.set(c, []).get(c)).push(k); });
+  keys.forEach(a => { const A = nodes.get(a), cy = Math.floor(A.lat / .03), cx = Math.floor(A.lon / .03);
+    for(let dy = -1; dy <= 1; dy++) for(let dx = -1; dx <= 1; dx++) (cell.get((cy + dy) + ',' + (cx + dx)) || []).forEach(b => {
+      if(comp.get(a) === comp.get(b)) return; const B = nodes.get(b), d = km(A.lat, A.lon, B.lat, B.lon); if(d < 3) link(a, b, d * 1.5); }); });
+  return ROUTE_NET = { nodes, adj };
+}
+function nearestNode(lat, lon){
+  let best = null, bd = 1e9;
+  routeNet().nodes.forEach((n, k) => { const d = km(lat, lon, n.lat, n.lon); if(d < bd){ bd = d; best = k; } });
+  return { key: best, dist: bd };
+}
+function shortestPath(a, b){
+  const { adj } = routeNet(), dist = new Map([[a, 0]]), prev = new Map(), done = new Set();
+  const heap = [[0, a]];
+  const push = x => { heap.push(x); let i = heap.length - 1; while(i){ const p = (i - 1) >> 1; if(heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if(heap.length){ heap[0] = last; let i = 0; for(;;){ let l = 2 * i + 1, r = l + 1, m = i;
+    if(l < heap.length && heap[l][0] < heap[m][0]) m = l; if(r < heap.length && heap[r][0] < heap[m][0]) m = r; if(m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  while(heap.length){
+    const [d, x] = pop(); if(done.has(x)) continue; done.add(x); if(x === b) break;
+    (adj.get(x) || new Map()).forEach((w, y) => { const nd = d + w; if(nd < (dist.get(y) ?? 1e9)){ dist.set(y, nd); prev.set(y, x); push([nd, y]); } });
+  }
+  if(!dist.has(b)) return null;
+  const path = [b]; while(path[0] !== a) path.unshift(prev.get(path[0]));
+  return path;
+}
+const routeLayer = L.layerGroup().addTo(map);
+const SEV_COLOR = { danger: '#f2555a', caution: '#f5a524', safe: '#2dd4bf', none: '#7c8aa3' };
+function analyzeRoute(){
+  const fi = +$('#routeFrom').value, ti = +$('#routeTo').value, res = $('#routeRes');
+  res.hidden = false;
+  if(fi === ti){ res.innerHTML = '<p>출발지와 도착지를 다르게 골라 주세요.</p>'; return; }
+  const [fn, fla, flo] = ROUTE_PLACES[fi], [tn, tla, tlo] = ROUTE_PLACES[ti];
+  const A = nearestNode(fla, flo), B = nearestNode(tla, tlo);
+  const path = shortestPath(A.key, B.key);
+  routeLayer.clearLayers();
+  if(!path){ res.innerHTML = '<p>두 곳을 잇는 관측 경로가 없습니다.</p>'; return; }
+  const { nodes } = routeNet();
+  const seg = { danger: 0, caution: 0, safe: 0, none: 0 }; let total = 0, minT = null;
+  const pts = path.map(k => nodes.get(k));
+  for(let i = 1; i < pts.length; i++){
+    const a = pts[i - 1], b = pts[i], d = km(a.lat, a.lon, b.lat, b.lon), sev = b.sev;
+    total += d;
+    if(sev === 'none') seg.none += d;
+    else { seg.danger += d * b.fd; seg.caution += d * b.fc; seg.safe += d * (1 - b.fd - b.fc); }
+    L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: '#06101f', weight: 11, opacity: .7, interactive: false }).addTo(routeLayer);
+    L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: SEV_COLOR[sev], weight: 7, opacity: 1, lineCap: 'round', interactive: false }).addTo(routeLayer);
+  }
+  pts.forEach(n => { if(n.min && (minT == null || n.min.t < minT.t)) minT = { ...n.min, lat: n.lat, lon: n.lon }; });
+  const dawnDays = new Set(); pts.forEach(n => n.days.forEach(d => dawnDays.add(d)));
+  [[fla, flo, '출발 · ' + fn], [tla, tlo, '도착 · ' + tn]].forEach(([la, lo, t], i) =>
+    L.marker([la, lo], { icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="base-label big" style="color:#fff;background:${i ? '#f2555a' : '#2563eb'};padding:2px 8px;border-radius:8px">${esc(t)}</div>` }) }).addTo(routeLayer));
+  // 경로 1km 안의 상습 결빙지점, 3km 안의 AWS 지점
+  const near = (la, lo, r) => pts.some(n => km(la, lo, n.lat, n.lon) < r);
+  const hots = D.hotspots.filter(h => near(h.lat, h.lon, 1));
+  const aws = (awsData.length ? awsData : []).filter(s => s.temp != null && near(s.lat, s.lon, 3));
+  const coldAws = aws.filter(s => s.temp <= 0).length, fogAws = aws.filter(s => s.vis != null && s.vis < 1000).length;
+  const obsKm = total - seg.none, pctOf = v => obsKm ? Math.round(v / obsKm * 100) : 0;
+  map.fitBounds(L.latLngBounds(pts.map(n => [n.lat, n.lon])), { padding: [40, 40] });
+  res.innerHTML = `
+    <div class="big">
+      <div><b class="num">${Math.round(total)}km</b><small>관측 경로 기준 거리</small></div>
+      <div><b class="d num">${pctOf(seg.danger)}%</b><small>새벽 결빙 위험 (${Math.round(seg.danger)}km)</small></div>
+      <div><b class="d num">${minT ? T(minT.t) : '—'}</b><small>최저 노면온도</small></div>
+    </div>
+    <div class="route-bar" aria-label="구간 비율: 위험 ${pctOf(seg.danger)}%, 주의 ${pctOf(seg.caution)}%, 안전 ${pctOf(seg.safe)}%">
+      <i style="width:${pctOf(seg.danger)}%;background:${SEV_COLOR.danger}"></i><i style="width:${pctOf(seg.caution)}%;background:${SEV_COLOR.caution}"></i><i style="width:${pctOf(seg.safe)}%;background:${SEV_COLOR.safe}"></i>
+    </div>
+    <ul>
+      <li><b>${esc(fn)} → ${esc(tn)}</b> 새벽(4~8시) 관측 ${dawnDays.size}일: 위험 ${Math.round(seg.danger)}km · 주의 ${Math.round(seg.caution)}km · 안전 ${Math.round(seg.safe)}km${seg.none > 1 ? ` · 새벽 관측 없음 ${Math.round(seg.none)}km` : ''}${dawnDays.size && dawnDays.size < 3 ? ' <span style="color:var(--muted)">(관측일이 적어 참고용)</span>' : ''}</li>
+      ${minT ? `<li>가장 차가웠던 노면: ${T(minT.t)} (${fd(minT.date)} ${esc(minT.hm)})</li>` : ''}
+      <li>경로 1km 안 상습 결빙지점: <b>${hots.length}곳</b>${hots.length ? ' — ' + hots.slice(0, 3).map(h => esc(h.label)).join(', ') + (hots.length > 3 ? ' 등' : '') : ''}</li>
+      ${aws.length ? `<li>경로 주변 AWS ${aws.length}곳: 영하 ${coldAws}곳${fogAws ? ` · 시정 1km 미만 ${fogAws}곳` : ''} (지금 관측)</li>` : `<li>🌡 기온·시정을 켜면 경로 주변 AWS 현재값도 함께 봅니다.</li>`}
+    </ul>
+    <p class="note" style="margin-top:8px">관측차량이 달린 도로로 찾은 참고 경로입니다. 실제 길안내 경로와 다를 수 있습니다.</p>
+    <div class="route-links">
+      <a href="https://www.weather.go.kr/w/special-report/overall.do" target="_blank" rel="noopener">⚠ 기상특보 보기</a>
+      <a href="https://www.roadplus.co.kr" target="_blank" rel="noopener">🚚 로드플러스 교통정보</a>
+    </div>`;
+  res.scrollIntoView({ behavior: 'smooth', block: 'nearest' });   // 휴대폰: 시트 안에서 결과가 보이게
+}
+(function routeUi(){
+  const f = $('#routeFrom'), t = $('#routeTo');
+  ROUTE_PLACES.forEach(([n], i) => { f.add(new Option(n, i)); t.add(new Option(n, i)); });
+  f.value = 0; t.value = 10;   // 광주 도심 → 목포
+  $('#routeSwap').addEventListener('click', () => { const v = f.value; f.value = t.value; t.value = v; });
+  $('#routeGo').addEventListener('click', () => { try { analyzeRoute(); } catch(e){ $('#routeRes').hidden = false; $('#routeRes').textContent = '분석하지 못했습니다: ' + e.message; } });
+})();
 
 const list = $('#destList');
 const corridors = ORDER.map(id => D.corridors.find(c => c.id === id)).filter(Boolean);
