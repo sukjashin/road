@@ -235,16 +235,17 @@ a{color:var(--ice)}
 .lv-caution{background:#fff;color:#c27400;border:0;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .lv-safe{background:#fff;color:#0f9f8a;border:0;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .lv-none{background:var(--glass);color:#fff;border:1px solid var(--glass-line)}
-.home-q{margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em;color:#fff}
+.home-hist{font-size:14px;color:rgba(255,255,255,.92);padding:10px 12px;border-radius:12px;background:var(--glass);border:1px solid var(--glass-line)}
+.home-q{margin:0;font-size:19px;font-weight:800;letter-spacing:-.02em;color:#fff}
 .home-trip{display:flex;flex-direction:column;gap:8px}
 .trip-row{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center}
 .trip-row2{display:grid;grid-template-columns:1fr auto;gap:6px}
-.home-trip select{min-width:0;height:48px;padding:0 12px;border-radius:14px;border:1px solid var(--glass-line);background:var(--glass);color:#fff;font:inherit;font-size:16px;font-weight:800}
+.home-trip select{min-width:0;height:44px;padding:0 10px;border-radius:12px;border:1px solid var(--glass-line);background:var(--glass);color:#fff;font:inherit;font-size:15px;font-weight:800}
 .home-trip select option{color:var(--ink)}
-.home-trip button{height:48px;padding:0 12px;border-radius:14px;border:1px solid var(--glass-line);background:transparent;color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.home-trip button{height:44px;padding:0 12px;border-radius:14px;border:1px solid var(--glass-line);background:transparent;color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
 #tripSwap{width:40px;padding:0;border-radius:50%;height:40px}
 .home-cap{font-size:14px;font-weight:700;color:rgba(255,255,255,.9);margin-bottom:-10px}
-.home-big{font-size:clamp(64px,22vw,96px);font-weight:800;line-height:1;letter-spacing:-.04em;text-shadow:0 2px 12px rgba(0,0,0,.12)}
+.home-big{font-size:clamp(56px,18vw,88px);font-weight:800;line-height:1;letter-spacing:-.04em;text-shadow:0 2px 12px rgba(0,0,0,.12)}
 .home-big small{font-size:.4em;font-weight:700;margin-left:4px;vertical-align:top;color:rgba(255,255,255,.85)}
 .home-sub{font-size:17px;line-height:1.55;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.12)}
 .home-sub em{font-style:normal;color:rgba(255,255,255,.88);font-size:15px}
@@ -342,9 +343,10 @@ a{color:var(--ice)}
       </div>
     </div>
     <div class="home-level lv-none" id="homeLevel">확인 중…</div>
-    <div class="home-cap" id="homeCap">이 길이 새벽(4~8시)에 얼었던 비율</div>
-    <div class="home-big num" id="homeBig">—<small>%</small></div>
+    <div class="home-cap" id="homeCap">예상 노면온도 (이 길 가장 추운 곳)</div>
+    <div class="home-big num" id="homeBig">—<small>℃</small></div>
     <div class="home-sub" id="homeSub"></div>
+    <div class="home-hist" id="homeHist"></div>
     <div class="home-cards">
       <div><span id="homeFcstLabel">출발 때 기온</span><b class="num" id="homeFcst">—</b><small id="homeFcstAt"></small></div>
       <div><span>지금 기온</span><b class="num" id="homeTemp">—</b><small id="homeTempAt"></small></div>
@@ -953,14 +955,21 @@ async function ensureObs(){
   } catch(e){ return false; }
 }
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
+// 새벽(4~8시) 관측에서 '노면 - 기온'의 추운 쪽 25% 값 → 예보 기온에 더해 예상 노면온도로 쓴다 (약 −1.5℃)
+const ROAD_OFFSET = (() => {
+  const d = []; D.tracks.forEach(t => t.pts.forEach(p => { const h = +p[4].slice(0, 2); if(h >= 4 && h <= 8 && p[2] != null && p[3] != null) d.push(p[2] - p[3]); }));
+  d.sort((a, b) => a - b); return d.length ? Math.round(d[Math.floor(.25 * (d.length - 1))] * 10) / 10 : -1.5;
+})();
 // 출발 시각 고르기: 지금, 그리고 다가오는 새벽 4·5·6시와 아침 7시
 function whenOptions(){
+  // 지금, 그리고 다가오는 밤 10시 ~ 아침 8시 (1시간 간격)
   const now = new Date(), out = [['now', '지금 출발', null]];
-  for(const h of [4, 5, 6, 7]){
+  for(const h of [22, 23, 0, 1, 2, 3, 4, 5, 6, 7, 8]){
     const d = new Date(now); d.setMinutes(0, 0, 0); d.setHours(h);
     if(d <= now) d.setDate(d.getDate() + 1);
     const day = d.getDate() === now.getDate() ? '오늘' : `내일(${WD[d.getDay()]})`;
-    out.push([String(h), `${day} ${h < 7 ? '새벽' : '아침'} ${h}시`, d]);
+    const label = h >= 22 ? `밤 ${h - 12}시` : h === 0 ? '자정' : h < 6 ? `새벽 ${h}시` : `아침 ${h}시`;
+    out.push([String(h), `${day} ${label}`, d]);
   }
   return out;
 }
@@ -1000,28 +1009,32 @@ async function renderHome(){
   if(!st){ lv.className = 'home-level lv-none'; lv.textContent = '두 곳을 잇는 관측 도로가 없어요'; return; }
   $('#homeNavTitle').textContent = `🧭 내비로 길안내 (도착: ${tn})`;
   $('#homeNav').innerHTML = navButtons(ti); $('#homeNavNote').textContent = NAV_NOTE;
-  $('#homeBig').innerHTML = st.dangerPct == null ? '—<small>%</small>' : `${st.dangerPct}<small>%</small>`;
-  $('#homeHot').innerHTML = `<span class="bi">❄</span><span>${esc(fn)} → ${esc(tn)} 약 ${Math.round(st.total)}km · 자주 어는 곳 <b>${st.hots.length}곳</b></span><span class="go">지도에서 보기 ›</span>`;
+  $('#homeHot').innerHTML = `<span class="bi">❄</span><span>${esc(fn)} → ${esc(tn)} 약 ${Math.round(st.total)}km${st.hots.length ? ` · 해마다 어는 곳 <b>${st.hots.length}곳</b>` : ''}</span><span class="go">지도에서 보기 ›</span>`;
   const [ok, fc] = await Promise.all([ensureObs(), routeForecast(st.pts, when)]);
   const aws = ok ? awsData.filter(s => s.temp != null && st.near(s.lat, s.lon, 5)) : [];
   const coldest = aws.reduce((b, s) => !b || s.temp < b.temp ? s : b, null);
   const foggy = aws.filter(s => s.hasVis && s.vis != null).reduce((b, s) => !b || s.vis < b.vis ? s : b, null);
-  // 판단: 출발 시각 예보가 있으면 예보, 없으면 지금 경로에서 가장 추운 관측소
+  // 판단은 '예상 노면온도' 하나로: 출발 시각 예보 기온(없으면 지금 가장 추운 관측소) + 새벽 노면 보정
   const nowH = new Date().getHours(), night = nowH >= 18 || nowH < 9;
-  const basis = fc != null ? fc : coldest ? coldest.temp : null;
+  const air = fc != null ? fc : coldest ? coldest.temp : null;
+  const road = air == null ? null : Math.round((air + ROAD_OFFSET) * 10) / 10;
   const whenLabel = when ? $('#tripWhen').selectedOptions[0].textContent : '지금';
+  $('#homeCap').textContent = `${whenLabel} 예상 노면온도 (이 길 가장 추운 곳)`;
+  $('#homeBig').innerHTML = road == null ? '—<small>℃</small>' : `${road > 0 ? '+' : road < 0 ? '−' : ''}${Math.abs(road).toFixed(1)}<small>℃</small>`;
   let level, badge, text;
-  if(basis == null){ level = 'none'; badge = '● 날씨를 받지 못했어요'; text = '교량·터널 출입구·그늘진 곳을 특히 조심하세요.'; }
-  else if(basis <= 0){ level = 'danger'; badge = `● ${whenLabel} 결빙 위험`; text = `${fc != null ? '출발 때 영하로 예상돼요' : '지금 이 길에 영하인 곳이 있어요'}. 교량·터널 출입구·그늘진 곳은 얼어 있을 수 있어요.`; }
-  else if(basis <= 3){ level = 'caution'; badge = `● ${whenLabel} 결빙 주의`; text = '기온은 영상이어도 길은 얼어 있을 수 있어요.'; }
-  else if(fc == null && !night){ level = 'none'; badge = '● 낮에는 녹아요'; text = '새벽 출발이면 출발 시각을 골라 다시 확인하세요.'; }
+  if(road == null){ level = 'none'; badge = '● 날씨를 받지 못했어요'; text = '교량·터널 출입구·그늘진 곳을 특히 조심하세요.'; }
+  else if(road <= D.criteria.danger){ level = 'danger'; badge = `● ${whenLabel} 결빙 위험`; text = '노면이 얼 것으로 보여요. 다리 위·터널 출입구·그늘진 곳은 꼭 서행하세요.'; }
+  else if(road <= D.criteria.caution){ level = 'caution'; badge = `● ${whenLabel} 결빙 주의`; text = '노면이 얼기 직전이에요. 기온이 영상이어도 길은 얼 수 있어요.'; }
+  else if(fc == null && !night){ level = 'none'; badge = '● 낮에는 녹아요'; text = '출발 시각을 골라 그 시각의 노면을 확인하세요.'; }
   else { level = 'safe'; badge = `● ${whenLabel} 결빙 걱정 적어요`; text = '그래도 다리 위와 그늘진 곳은 조심하세요.'; }
   if(foggy && foggy.vis < 1000) text += ' 안개로 앞이 잘 안 보이는 곳이 있어요.';
   lv.className = 'home-level lv-' + level; lv.textContent = badge; sub.textContent = text;
-  setCard('#homeFcst', fc != null ? T(fc) : '—', fc != null ? `${whenLabel} · 이 길 최저` : (when ? '예보 연결 전' : '시각을 고르세요'), fc != null && fc <= 0 ? '#dbeafe' : '');
+  $('#homeHist').textContent = st.dangerPct == null ? '이 길은 새벽 관측 기록이 없어요.'
+    : `📋 기록: 추운 날 새벽에 관측차량이 달렸을 때 이 길의 ${st.dangerPct}%가 얼어 있었어요.`;
+  setCard('#homeFcst', fc != null ? T(fc) : '—', fc != null ? `${whenLabel} 기온 예보` : (when ? '예보 연결 전' : '시각을 고르세요'), fc != null && fc <= 0 ? '#dbeafe' : '');
   setCard('#homeTemp', coldest ? T(coldest.temp) : '—', coldest ? `${coldest.name} (이 길 최저)` : '');
   setCard('#homeVis', foggy ? visTxt(foggy.vis) : '—', foggy ? (foggy.vis < 1000 ? '안개 주의 · ' : '') + foggy.name : '관측소 없음');
-  $('#homeSrc').textContent = '얼었던 비율: 기상청 관측차량이 2023~2025년 겨울 새벽에 잰 노면온도 · 지금 기온: 이 길 5km 안 기상청 관측소' + (fc != null ? ' · 예상 기온: 기상청 단기예보' : '');
+  $('#homeSrc').textContent = `예상 노면온도 = ${fc != null ? '기상청 단기예보 기온' : '지금 가장 추운 관측소 기온'} ${ROAD_OFFSET}℃ (관측차량 새벽 기록에서 노면이 기온보다 낮았던 정도) · 기록: 기상청 관측차량 2023~2025년 겨울 새벽`;
 }
 (function homeUi(){
   const f = $('#tripFrom'), t = $('#tripTo'), w = $('#tripWhen');
