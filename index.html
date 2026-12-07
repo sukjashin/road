@@ -414,7 +414,7 @@ function toast(msg, ms = 3500){
   clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, ms);
 }
 function stamp(d = new Date()){
-  $('#updated').textContent = `갱신 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  $('#updated').textContent = `${CFG.kmaTest ? '기상청 서버 자료(시험) · ' : ''}갱신 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 /* ---------- ③ 지도 — 휴대폰·PC 조작 모두 허용 (장면 6) ---------- */

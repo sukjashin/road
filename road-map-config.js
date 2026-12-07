@@ -30,6 +30,8 @@ window.ROAD_MAP_CONFIG = {
   const sameSite = /\.vercel\.app$/.test(location.hostname);
   const base = sameSite ? '' : (c.apiBase || '').replace(/\/+$/, '');
   if(!sameSite && !base) return;
+  // 시험 모드: 주소 끝에 ?kma → 기상청 광주청 서버 자료 페이지(api1 기온·습도, api2 시정)로 표시
+  if(/[?&]kma\b/.test(location.search)){ c.awsUrl = base + '/api/kma?p=1'; c.visUrl = base + '/api/kma?p=2'; c.kmaTest = true; }
   if(!c.awsUrl) c.awsUrl = base + '/api/obs';
   if(!c.fcstUrl) c.fcstUrl = base + '/api';
 })(window.ROAD_MAP_CONFIG);
