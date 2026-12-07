@@ -423,7 +423,7 @@ footer{padding:28px 0 calc(40px + env(safe-area-inset-bottom));color:var(--muted
         </div>
       </div>
     </div>
-    <p class="src">관측차량 실측 2023~2026년, 27회 주행 2,876km · 비율은 달린 거리 기준 · 공공 통계로도 결빙 사고 치사율은 4~6시에 가장 높습니다(도로교통공단).</p>
+    <p class="src">관측차량 실측 2023~2026년, 17회 주행 2,305km · 비율은 달린 거리 기준 · 공공 통계로도 결빙 사고 치사율은 4~6시에 가장 높습니다(도로교통공단).</p>
     </div>
   </div>
 </section>
@@ -672,7 +672,7 @@ addEventListener('scroll', () => $('#topbar').classList.toggle('scrolled', scrol
 /* ---------- 히어로: 운전석 시점, 실제 새벽 관측 기록 재생 ---------- */
 (function drive(){
   const hero = $('#top'), cv = $('#drive'), ctx = cv.getContext('2d');
-  // 재생할 실제 주행: 2023-02-21 새벽 (달린 길의 93%가 결빙 위험)
+  // 재생할 실제 주행: 2023-02-21 새벽 (시내 순환 기록을 뺀 뒤에는 첫 주행 2023-02-02 광주→목포 새벽으로 대신함)
   const trk = D.tracks.find(t => t.date === '2023-02-21' && +t.pts[0][4].slice(0, 2) < 7) || D.tracks[0];
   const pts = trk.pts.filter(p => p[3] != null);
   const dateTxt = trk.date.replace(/-/g, '.');

@@ -117,7 +117,14 @@ const drives = OBS.map(f => {
   const m = +f.date.slice(5, 7);
   const season = m >= 10 ? `${year}-${String(+year+1).slice(2)}` : `${+year-1}-${year.slice(2)}`;
   return { name: f.name, date: f.date, year, season, rows, dist };
-}).filter(d => d.rows.length > 5);
+}).filter(d => d.rows.length > 5).filter(d => {
+  // 광주 시내만 빙글빙글 돈 순환 관측(2023년)과 한 자리에 서 있던 기록은 뺀다 → 지도·통계 모두 '다른 지역으로 이어지는 길'만
+  const inCity = r => r.lat > 35.05 && r.lat < 35.26 && r.lon > 126.74 && r.lon < 127.0;
+  if(d.rows.every(inCity)){ console.log('제외(광주 시내 순환):', d.date, d.name); return false; }
+  const la = d.rows.map(r => r.lat), lo = d.rows.map(r => r.lon);
+  if(km({ lat: Math.min(...la), lon: Math.min(...lo) }, { lat: Math.max(...la), lon: Math.max(...lo) }) <= 2){ console.log('제외(정지 기록):', d.date, d.name); return false; }
+  return true;
+});
 
 // 주행 거리 가중: 관측 간격이 자료마다 달라(1분/10초) 점 개수 대신 '달린 거리'로 비율을 낸다
 function weigh(rows){
@@ -156,7 +163,7 @@ function stats(rows){
 }
 
 const allRows = drives.flatMap(d => d.rows.map(r => ({ ...r, date: d.date, year: d.year })));
-const years = ['2023', '2024', '2025'].map(y => {
+const years = ['2023', '2024', '2025', '2026'].map(y => {
   const ds = drives.filter(d => d.year === y);
   const rows = ds.flatMap(d => d.rows);
   return { year: y, drives: ds.length, days: new Set(ds.map(d => d.date)).size, km: Math.round(ds.reduce((s, d) => s + d.dist, 0)), ...stats(rows) };
