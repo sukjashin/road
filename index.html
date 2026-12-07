@@ -780,6 +780,7 @@ const AWS_COLS = {
   lon: ['lon', '경도'],
   time: ['tm', 'yymmddhhmi', 'yyyymmddhhmi', 'time', '시각', '일시', '관측시각'],
   temp: ['ta', 'temp', '기온', '기온(℃)', '기온(°c)'],
+  hum: ['hm', 'hum', '습도', '습도(%)'],
   vis: ['vis', 'visibility', '시정', '시정(m)']
 };
 const toNum = v => { if(v == null || v === '') return null; const n = +v; return isNaN(n) || n <= -99 ? null : n; };   // -99 등은 결측
@@ -815,7 +816,9 @@ function parseAws(text, stations = []){
     const c = split(l), g = k => col[k] >= 0 ? c[col[k]] : '';
     const id = g('id') || g('name'); if(!id) return;
     if(!groups.has(id)) groups.set(id, { id, name: g('name') || pos.get(id)?.name || id, lat: toNum(g('lat')), lon: toNum(g('lon')), rows: [] });
-    groups.get(id).rows.push({ time: toTime(g('time')), t: toNum(g('temp')), v: toNum(g('vis')) });
+    // 시정 64537 등은 센서 결측 → 비움
+    const v = toNum(g('vis')), h = toNum(g('hum'));
+    groups.get(id).rows.push({ time: toTime(g('time')), t: toNum(g('temp')), h: h != null && h <= 100 ? h : null, v: v != null && v < 60000 ? v : null });
   });
   const out = [];
   groups.forEach(st => {
@@ -828,7 +831,9 @@ function parseAws(text, stations = []){
     let hist = st.rows.filter(r => !(end - new Date(r.time).getTime() > 3 * 3600e3));
     if(hist.length > 36){ const step = hist.length / 36; hist = Array.from({ length: 36 }, (_, i) => hist[Math.floor(i * step)]); }
     const hasVis = p?.hasVis ?? st.rows.some(r => r.v != null);
-    out.push({ id: st.id, name: st.name, lat, lon, time: last.time, temp: last.t, vis: last.v, hasVis,
+    // 같은 시각에 유인관측·시정계 두 줄이 있으면 값이 있는 쪽을 쓴다
+    const lastVis = [...st.rows].reverse().find(r => r.time === last.time && r.v != null);
+    out.push({ id: st.id, name: st.name, lat, lon, time: last.time, temp: last.t, hum: last.h, vis: lastVis ? lastVis.v : last.v, hasVis,
       hist: hist.length > 1 ? hist.map(r => ({ t: r.t, v: r.v })) : null });
   });
   return out.filter(s => s.temp != null || s.vis != null);
@@ -939,15 +944,37 @@ function drawStationsOnly(){
       .addTo(awsLayer);
   });
 }
+// 실측 받기: 기온·습도(awsUrl) + 시정(visUrl, 따로 있을 때)을 지점번호로 합친다.
+// 기상청 서버 페이지(api1.jsp·api2.jsp)는 가끔 'API 호출 실패'를 내므로 3번까지 다시 받는다.
+async function obsText(url, signal){
+  let last = null;
+  for(let i = 0; i < 3; i++){
+    try {
+      const r = await fetch(url, { cache: 'no-store', signal });
+      if(!r.ok) throw new Error(r.status);
+      const t = await r.text();
+      if(/API 호출 실패/.test(t) || !/\d{12}|"stations"|^\s*\[/.test(t)) throw new Error('자료 없음');
+      return t;
+    } catch(e){ last = e; if(signal && signal.aborted) break; await new Promise(r => setTimeout(r, 800)); }
+  }
+  throw last;
+}
+async function fetchObs(signal){
+  const [a, v] = await Promise.all([obsText(CFG.awsUrl, signal), CFG.visUrl ? obsText(CFG.visUrl, signal).catch(() => null) : null]);
+  const list = parseAws(a, STATIONS);
+  if(v){
+    const vis = new Map(parseAws(v, STATIONS).filter(s => s.vis != null).map(s => [String(s.id), s]));
+    list.forEach(s => { const x = vis.get(String(s.id)); if(x){ s.vis = x.vis; s.hasVis = true; s.visTime = x.time; } });
+  }
+  return list;
+}
 async function loadAws(){
   try {
     if(!CFG.awsUrl && CFG.fcstUrl){ awsData = await loadGridWeather(); drawAws(); stamp(); return; }
     if(!CFG.awsUrl && !DEMO){ drawStationsOnly(); toast(`관측소 ${STATIONS.length}곳 위치입니다. 지금 날씨는 연결 후 표시됩니다.`); return; }
     if(DEMO && !CFG.awsUrl) awsData = demoAws();
     else {
-      const r = await fetch(CFG.awsUrl, { cache: 'no-store' });
-      if(!r.ok) throw new Error(r.status);
-      awsData = parseAws(await r.text(), STATIONS);
+      awsData = await fetchObs();
     }
     drawAws(); stamp();
   } catch(e){ toast(`지금 날씨를 받지 못했습니다${e && e.message && !/^\d+$/.test(e.message) ? ` (${e.message})` : ''}. 잠시 후 다시 시도합니다.`); }
@@ -987,8 +1014,7 @@ function ensureObs(){
     try {
       if(CFG.awsUrl){
         const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 40000);
-        const r = await fetch(CFG.awsUrl, { cache: 'no-store', signal: ctl.signal }).finally(() => clearTimeout(timer)); if(!r.ok) throw new Error(r.status);
-        awsData = parseAws(await r.text(), STATIONS);
+        awsData = await fetchObs(ctl.signal).finally(() => clearTimeout(timer));
       } else if(DEMO) awsData = demoAws();
       return awsData.length > 0;
     } catch(e){ return false; }
