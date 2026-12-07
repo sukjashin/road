@@ -952,15 +952,20 @@ document.querySelectorAll('.layer').forEach(b => {
 
 /* ---------- 홈: 오늘 내 길 (날씨알리미 첫 화면처럼 — 큰 숫자 하나, 카드 셋, 특보 띠) ---------- */
 let trip = null;   // { fi, ti, when: Date|null }
-async function ensureObs(){
-  if(awsData.length) return true;
-  try {
-    if(CFG.awsUrl){
-      const r = await fetch(CFG.awsUrl, { cache: 'no-store' }); if(!r.ok) throw new Error(r.status);
-      awsData = parseAws(await r.text(), STATIONS);
-    } else if(DEMO) awsData = demoAws();
-    return awsData.length > 0;
-  } catch(e){ return false; }
+// 관측 받기 — 여러 곳에서 동시에 불러도 요청은 한 번만, 40초 넘으면 포기
+let obsJob = null;
+function ensureObs(){
+  if(awsData.length) return Promise.resolve(true);
+  return obsJob || (obsJob = (async () => {
+    try {
+      if(CFG.awsUrl){
+        const r = await fetch(CFG.awsUrl, { cache: 'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(40000) : undefined }); if(!r.ok) throw new Error(r.status);
+        awsData = parseAws(await r.text(), STATIONS);
+      } else if(DEMO) awsData = demoAws();
+      return awsData.length > 0;
+    } catch(e){ return false; }
+    finally { obsJob = null; }
+  })());
 }
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 // 새벽(4~8시) 관측에서 '노면 - 기온'의 추운 쪽 25% 값 → 예보 기온에 더해 예상 노면온도로 쓴다 (약 −1.5℃)
@@ -1090,7 +1095,10 @@ async function renderHome(){
   $('#homeNavTitle').textContent = `🧭 내비로 길안내 (도착: ${tn})`;
   $('#homeNav').innerHTML = navButtons(ti); $('#homeNavNote').textContent = NAV_NOTE;
   $('#homeHot').innerHTML = `<span class="bi">❄</span><span>${esc(fn)} → ${esc(tn)} 약 ${Math.round(st.total)}km${st.hots.length ? ` · 해마다 어는 곳 <b>${st.hots.length}곳</b>` : ''}</span><span class="go">지도에서 보기 ›</span>`;
-  const [ok, fc, wrns] = await Promise.all([ensureObs(), routeForecast(st.pts, when), loadWarnings()]);
+  // 기상청 관측이 느릴 때가 있어 5초만 기다리고 먼저 그린다 → 관측이 오면 다시 그린다
+  const obsP = ensureObs();
+  const [ok, fc, wrns] = await Promise.all([Promise.race([obsP, new Promise(r => setTimeout(() => r(null), 5000))]), routeForecast(st.pts, when), loadWarnings()]);
+  if(ok === null) obsP.then(got => { if(got && !$('#homeView').hidden) renderHome(); });
   const wrnOn = renderWarnings(wrns, st.pts);
   const aws = ok ? awsData.filter(s => s.temp != null && st.near(s.lat, s.lon, 5)) : [];
   const coldest = aws.reduce((b, s) => !b || s.temp < b.temp ? s : b, null);
@@ -1103,7 +1111,7 @@ async function renderHome(){
   $('#homeCap').textContent = `${whenLabel} 예상 노면온도 (이 길 가장 추운 곳)`;
   $('#homeBig').innerHTML = road == null ? '—<small>℃</small>' : `${road > 0 ? '+' : road < 0 ? '−' : ''}${Math.abs(road).toFixed(1)}<small>℃</small>`;
   let level, badge, text;
-  if(road == null){ level = 'none'; badge = '● 날씨를 받지 못했어요'; text = '교량·터널 출입구·그늘진 곳을 특히 조심하세요.'; }
+  if(road == null){ level = 'none'; badge = ok === null ? '● 기상청 실측 받는 중…' : '● 날씨를 받지 못했어요'; text = '교량·터널 출입구·그늘진 곳을 특히 조심하세요.'; }
   else if(road <= D.criteria.danger){ level = 'danger'; badge = `● ${whenLabel} 결빙 위험`; text = '노면이 얼 것으로 보여요. 다리 위·터널 출입구·그늘진 곳은 꼭 서행하세요.'; }
   else if(road <= D.criteria.caution){ level = 'caution'; badge = `● ${whenLabel} 결빙 주의`; text = '노면이 얼기 직전이에요. 기온이 영상이어도 길은 얼 수 있어요.'; }
   else if(fc == null && !night){ level = 'none'; badge = '● 낮에는 녹아요'; text = '출발 시각을 골라 그 시각의 노면을 확인하세요.'; }

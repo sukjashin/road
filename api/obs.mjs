@@ -5,6 +5,7 @@ import { collectObs, diagnose, reply } from './_lib/kma.mjs';
 export async function GET(request){
   if(!process.env.KMA_AUTH_KEY) return reply({ error: 'KMA_AUTH_KEY 환경변수가 없습니다' }, { status: 500 });
   if(new URL(request.url).searchParams.has('diag')) return reply(await diagnose(process.env), { status: 200, cdn: 0, swr: 0 });
-  try { return reply(await collectObs(process.env)); }
+  // 저장본을 6시간까지 먼저 주고 뒤에서 새로 받는다 → 기상청이 느려도 화면이 기다리지 않음
+  try { return reply(await collectObs(process.env), { cdn: 300, swr: 21600 }); }
   catch(e){ return reply({ error: e.message }, { status: 502 }); }
 }
