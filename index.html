@@ -552,12 +552,21 @@ const ROUTE_PLACES = [
 const km = (a, b, c, d) => { const t = Math.PI / 180, x = (c - a) * t, y = (d - b) * t * Math.cos((a + c) / 2 * t); return 6371 * Math.hypot(x, y); };
 const fd = s => { const [y, m, d] = String(s).split('-'); return `${y}. ${+m}. ${+d}.`; };
 let ROUTE_NET = null;
+// 경로 계산에는 '다른 지역으로 이어지는 길'만 쓴다.
+// 광주 시내만 빙글빙글 돈 순환 관측(2023년)과 한 자리에 서 있던 기록은 빼서, 광주에서는 대표 도로(기상청→나주·장성·담양·화순 방면)로 바로 빠져나가게 한다.
+const IN_GWANGJU = p => p[0] > 35.05 && p[0] < 35.26 && p[1] > 126.74 && p[1] < 127.0;   // 광주 시내 + 너릿재
+const isVirt = (a, b) => routeNet().virt.has(a.key + '|' + b.key);   // 광주 시내 연결 구간(관측 없음)
+const ROUTE_TRACKS = D.tracks.filter(t => {
+  if(t.pts.every(IN_GWANGJU)) return false;                                   // 시내 순환
+  const la = t.pts.map(p => p[0]), lo = t.pts.map(p => p[1]);
+  return km(Math.min(...la), Math.min(...lo), Math.max(...la), Math.max(...lo)) > 2;   // 정지 기록
+});
 function routeNet(){
   if(ROUTE_NET) return ROUTE_NET;
   const G = 0.003, key = (la, lo) => Math.round(la / G) + ',' + Math.round(lo / G);
   const nodes = new Map(), adj = new Map();
   const link = (a, b, w) => { if(a === b) return; (adj.get(a) || adj.set(a, new Map()).get(a)).set(b, w); (adj.get(b) || adj.set(b, new Map()).get(b)).set(a, w); };
-  D.tracks.forEach(t => {
+  ROUTE_TRACKS.forEach(t => {
     let prev = null;
     t.pts.forEach(p => {
       const k = key(p[0], p[1]);
@@ -586,7 +595,14 @@ function routeNet(){
   keys.forEach(a => { const A = nodes.get(a), cy = Math.floor(A.lat / .03), cx = Math.floor(A.lon / .03);
     for(let dy = -1; dy <= 1; dy++) for(let dx = -1; dx <= 1; dx++) (cell.get((cy + dy) + ',' + (cx + dx)) || []).forEach(b => {
       if(comp.get(a) === comp.get(b)) return; const B = nodes.get(b), d = km(A.lat, A.lon, B.lat, B.lon); if(d < 3) link(a, b, d * 1.5); }); });
-  return ROUTE_NET = { nodes, adj };
+  // 광주 시내는 한 덩어리로 본다: 시내 안의 관측 길(대표 도로 출구)끼리 10km 안이면 이어 준다.
+  // 시내 길은 관측이 없어 지도에는 점선으로 그리고, 내비가 안내하는 구간으로 본다.
+  const virt = new Set(), city = keys.filter(k => { const n = nodes.get(k); return IN_GWANGJU([n.lat, n.lon]); });
+  city.forEach((a, i) => { const A = nodes.get(a); for(let j = i + 1; j < city.length; j++){ const b = city[j];
+    if((adj.get(a) || new Map()).has(b)) continue; const B = nodes.get(b), d = km(A.lat, A.lon, B.lat, B.lon);
+    if(d < 10){ link(a, b, d * 1.3); virt.add(a + '|' + b); virt.add(b + '|' + a); } } });
+  nodes.forEach((n, k) => { n.key = k; });
+  return ROUTE_NET = { nodes, adj, virt };
 }
 function nearestNode(lat, lon){
   let best = null, bd = 1e9;
@@ -622,17 +638,25 @@ function analyzeRoute(){
   const seg = { danger: 0, caution: 0, safe: 0, none: 0 }; let total = 0, minT = null;
   const pts = path.map(k => nodes.get(k));
   for(let i = 1; i < pts.length; i++){
-    const a = pts[i - 1], b = pts[i], d = km(a.lat, a.lon, b.lat, b.lon), sev = b.sev;
+    const a = pts[i - 1], b = pts[i], d = km(a.lat, a.lon, b.lat, b.lon), sev = isVirt(a, b) ? 'none' : b.sev;
     total += d;
     if(sev === 'none') seg.none += d;
     else { seg.danger += d * b.fd; seg.caution += d * b.fc; seg.safe += d * (1 - b.fd - b.fc); }
   }
   // 흰 테두리를 경로 전체에 한 번 그린 뒤 색 구간을 위에 그린다 (구간마다 번갈아 그리면 점선처럼 끊겨 보임)
-  L.polyline(pts.map(n => [n.lat, n.lon]), { color: '#ffffff', weight: 12, opacity: 1, lineJoin: 'round', interactive: false }).addTo(routeLayer);
-  let run = null;
+  // 광주 시내 연결 구간(관측 없음)은 회색 점선으로
+  let run = null, solid = null; const solids = [];
   for(let i = 1; i < pts.length; i++){
-    const sev = pts[i].sev;
-    if(!run || run.sev !== sev){ run = { sev, ll: [[pts[i - 1].lat, pts[i - 1].lon]] }; run.line = L.polyline(run.ll, { color: SEV_COLOR[sev], weight: 7, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(routeLayer); }
+    if(isVirt(pts[i - 1], pts[i])){ solid = null; continue; }
+    if(!solid) solids.push(solid = [[pts[i - 1].lat, pts[i - 1].lon]]);
+    solid.push([pts[i].lat, pts[i].lon]);
+  }
+  solids.forEach(ll => L.polyline(ll, { color: '#ffffff', weight: 12, opacity: 1, lineJoin: 'round', interactive: false }).addTo(routeLayer));
+  for(let i = 1; i < pts.length; i++){
+    const v = isVirt(pts[i - 1], pts[i]), sev = v ? 'city' : pts[i].sev;
+    if(!run || run.sev !== sev){ run = { sev, ll: [[pts[i - 1].lat, pts[i - 1].lon]] }; run.line = L.polyline(run.ll, v
+      ? { color: '#5b6b84', weight: 4, opacity: .9, dashArray: '2 9', lineCap: 'round', interactive: false }
+      : { color: SEV_COLOR[sev], weight: 7, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(routeLayer); }
     run.ll.push([pts[i].lat, pts[i].lon]); run.line.setLatLngs(run.ll);
   }
   pts.forEach(n => { if(n.min && (minT == null || n.min.t < minT.t)) minT = { ...n.min, lat: n.lat, lon: n.lon }; });
@@ -661,7 +685,7 @@ function analyzeRoute(){
       <li>경로 1km 안 상습 결빙지점: <b>${hots.length}곳</b>${hots.length ? ' — ' + hots.slice(0, 3).map(h => esc(h.label)).join(', ') + (hots.length > 3 ? ' 등' : '') : ''}</li>
       ${aws.length ? `<li>경로 주변 관측소 ${aws.length}곳: 지금 영하 ${coldAws}곳${fogAws ? ` · 안개 ${fogAws}곳` : ''}</li>` : `<li>🌡 기온·안개를 켜면 경로 주변 지금 날씨도 함께 봅니다.</li>`}
     </ul>
-    <p class="note" style="margin-top:8px">기상청 관측차량이 달린 도로로 찾은 참고 경로입니다. 실제 길안내 경로와 다를 수 있습니다.</p>
+    <p class="note" style="margin-top:8px">기상청 관측차량이 달린 도로로 찾은 참고 경로입니다. 회색 점선은 광주 시내 구간(관측 없음)으로, 내비 안내를 따르세요. 실제 길안내 경로와 다를 수 있습니다.</p>
     <div class="nav-box" style="margin-top:10px"><h3>🧭 내비로 길안내 (도착: ${esc(tn)})</h3>${navButtons(ti)}<p class="nav-note">${NAV_NOTE}</p></div>
     <div class="route-links">
       <a href="https://www.weather.go.kr/w/special-report/overall.do" target="_blank" rel="noopener">⚠ 기상특보 보기</a>
@@ -809,8 +833,10 @@ function parseAws(text, stations = []){
   });
   return out.filter(s => s.temp != null || s.vis != null);
 }
-async function getJSON(url){
-  const r = await fetch(url, { cache: 'no-store' });
+// 서버가 응답하지 않아도 화면이 멈추지 않도록 12초에서 끊는다
+async function getJSON(url, ms = 12000){
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
+  const r = await fetch(url, { cache: 'no-store', signal: ctl.signal }).finally(() => clearTimeout(timer));
   if(!r.ok) throw new Error(r.status);
   return r.json();
 }
@@ -960,7 +986,8 @@ function ensureObs(){
   return obsJob || (obsJob = (async () => {
     try {
       if(CFG.awsUrl){
-        const r = await fetch(CFG.awsUrl, { cache: 'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(40000) : undefined }); if(!r.ok) throw new Error(r.status);
+        const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 40000);
+        const r = await fetch(CFG.awsUrl, { cache: 'no-store', signal: ctl.signal }).finally(() => clearTimeout(timer)); if(!r.ok) throw new Error(r.status);
         awsData = parseAws(await r.text(), STATIONS);
       } else if(DEMO) awsData = demoAws();
       return awsData.length > 0;
@@ -996,7 +1023,7 @@ function routeStats(fi, ti){
   let total = 0, danger = 0, obs = 0;
   for(let i = 1; i < pts.length; i++){
     const a = pts[i - 1], b = pts[i], d = km(a.lat, a.lon, b.lat, b.lon); total += d;
-    if(b.sev !== 'none'){ obs += d; danger += d * b.fd; }
+    if(b.sev !== 'none' && !isVirt(a, b)){ obs += d; danger += d * b.fd; }
   }
   const near = (la, lo, r) => pts.some(n => km(la, lo, n.lat, n.lon) < r);
   return { pts, total, dangerPct: obs ? Math.round(danger / obs * 100) : null,
@@ -1098,6 +1125,7 @@ async function renderHome(){
   $('#homeHot').innerHTML = `<span class="bi">❄</span><span>${esc(fn)} → ${esc(tn)} 약 ${Math.round(st.total)}km${st.hots.length ? ` · 해마다 어는 곳 <b>${st.hots.length}곳</b>` : ''}</span><span class="go">지도에서 보기 ›</span>`;
   // 기상청 관측이 느릴 때가 있어 5초만 기다리고 먼저 그린다 → 관측이 오면 다시 그린다
   const obsP = ensureObs();
+  loadWarnings().then(w => renderWarnings(w, st.pts));   // 특보는 오는 대로 바로 표시
   const [ok, fc, wrns] = await Promise.all([Promise.race([obsP, new Promise(r => setTimeout(() => r(null), 5000))]), routeForecast(st.pts, when), loadWarnings()]);
   if(ok === null) obsP.then(got => { if(got && !$('#homeView').hidden) renderHome(); });
   const wrnOn = renderWarnings(wrns, st.pts);
@@ -1115,6 +1143,7 @@ async function renderHome(){
   if(road == null){ level = 'none'; badge = ok === null ? '● 기상청 실측 받는 중…' : '● 날씨를 받지 못했어요'; text = '교량·터널 출입구·그늘진 곳을 특히 조심하세요.'; }
   else if(road <= D.criteria.danger){ level = 'danger'; badge = `● ${whenLabel} 결빙 위험`; text = '노면이 얼 것으로 보여요. 다리 위·터널 출입구·그늘진 곳은 꼭 서행하세요.'; }
   else if(road <= D.criteria.caution){ level = 'caution'; badge = `● ${whenLabel} 결빙 주의`; text = '노면이 얼기 직전이에요. 기온이 영상이어도 길은 얼 수 있어요.'; }
+  else if(fc == null && when){ level = 'none'; badge = '● 예보를 받지 못했어요'; text = `지금 기온으로 계산한 값이에요. 잠시 뒤 다시 열어 주세요. 교량·그늘진 곳은 조심하세요.`; }
   else if(fc == null && !night){ level = 'none'; badge = '● 낮에는 녹아요'; text = '출발 시각을 골라 그 시각의 노면을 확인하세요.'; }
   else { level = 'safe'; badge = `● ${whenLabel} 결빙 걱정 적어요`; text = '그래도 다리 위와 그늘진 곳은 조심하세요.'; }
   if(foggy && foggy.vis < 1000) text += ' 안개로 앞이 잘 안 보이는 곳이 있어요.';
