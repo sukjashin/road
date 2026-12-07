@@ -330,7 +330,7 @@ a{color:var(--ice)}
       <div class="route-res" id="routeRes" hidden></div>
     </section>
     <div id="destList"></div>
-    <p class="note">노면온도는 기상청 관측차량이 2023~2025년 겨울 새벽(4~8시)에 실제로 달리며 잰 노면온도입니다.</p>
+    <p class="note">노면온도는 기상청 관측차량이 2023~2026년 겨울 새벽(4~8시)에 실제로 달리며 잰 노면온도입니다.</p>
   </div>
 </aside>
 
@@ -383,7 +383,7 @@ a{color:var(--ice)}
       <a href="https://www.weather.go.kr" target="_blank" rel="noopener"><span class="bi">🌦</span><span>기상청 날씨알리미·날씨누리<small>동네예보, 레이더, 위성</small></span></a>
       <a href="guide.html"><span class="bi">❄</span><span>새벽 결빙 안전운행 안내<small>숨은 결빙, 화물차 제동거리, 방면별 관측 결과</small></span></a>
     </div>
-    <p class="home-src">노면온도는 관측차량이 2023~2025년 겨울 새벽에 실제로 달리며 잰 값입니다.</p>
+    <p class="home-src">노면온도는 관측차량이 2023~2026년 겨울 새벽에 실제로 달리며 잰 값입니다.</p>
   </div>
 </section>
 
@@ -1157,7 +1157,7 @@ async function renderHome(){
   setCard('#homeFcst', fc != null ? T(fc) : '—', fc != null ? `${whenLabel} 기온 예보` : (when ? '예보 연결 전' : '시각을 고르세요'), fc != null && fc <= 0 ? '#dbeafe' : '');
   setCard('#homeTemp', coldest ? T(coldest.temp) : '—', coldest ? `${coldest.name} (이 길 최저)` : '');
   setCard('#homeVis', foggy ? visTxt(foggy.vis) : '—', foggy ? (foggy.vis < 1000 ? '안개 주의 · ' : '') + foggy.name : '관측소 없음');
-  $('#homeSrc').textContent = `예상 노면온도 = ${fc != null ? '기상청 단기예보 기온' : '지금 가장 추운 관측소 기온'} ${ROAD_OFFSET}℃ (관측차량 새벽 기록에서 노면이 기온보다 낮았던 정도) · 기록: 기상청 관측차량 2023~2025년 겨울 새벽`;
+  $('#homeSrc').textContent = `예상 노면온도 = ${fc != null ? '기상청 단기예보 기온' : '지금 가장 추운 관측소 기온'} ${ROAD_OFFSET}℃ (관측차량 새벽 기록에서 노면이 기온보다 낮았던 정도) · 기록: 기상청 관측차량 2023~2026년 겨울 새벽`;
 }
 (function homeUi(){
   const f = $('#tripFrom'), t = $('#tripTo'), w = $('#tripWhen');
