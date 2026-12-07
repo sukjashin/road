@@ -953,7 +953,7 @@ async function obsText(url, signal){
       const r = await fetch(url, { cache: 'no-store', signal });
       if(!r.ok) throw new Error(r.status);
       const t = await r.text();
-      if(/API 호출 실패/.test(t) || !/\d{12}|"stations"|^\s*\[/.test(t)) throw new Error('자료 없음');
+      if(!/^\s*(VISOBS\d+\s+)?\d{12}\s|"stations"|^\s*\[/m.test(t)) throw new Error('자료 없음');   // 실제 자료 줄이 있어야 정상
       return t;
     } catch(e){ last = e; if(signal && signal.aborted) break; await new Promise(r => setTimeout(r, 800)); }
   }

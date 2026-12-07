@@ -11,7 +11,7 @@ export async function GET(request){
     try {
       const r = await fetch(`https://www.kma.go.kr/gwangju/comis5_ftp/${page}`, { signal: AbortSignal.timeout(15e3) });
       const t = await r.text();
-      if(r.ok && /\d{12}/.test(t) && !/API 호출 실패/.test(t)) return new Response(t, { headers: { ...head, 'CDN-Cache-Control': 'max-age=60' } });
+      if(r.ok && /^\s*(VISOBS\d+\s+)?\d{12}\s/m.test(t))   // 실제 자료 줄(시각으로 시작)이 있어야 정상 return new Response(t, { headers: { ...head, 'CDN-Cache-Control': 'max-age=60' } });
       last = `기상청 페이지 ${r.status}`;
     } catch(e){ last = e.message; }
   }
