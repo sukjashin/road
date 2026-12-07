@@ -946,6 +946,7 @@ function drawStationsOnly(){
 }
 // 실측 받기: 기온·습도(awsUrl) + 시정(visUrl, 따로 있을 때)을 지점번호로 합친다.
 // 기상청 서버 페이지(api1.jsp·api2.jsp)는 가끔 'API 호출 실패'를 내므로 3번까지 다시 받는다.
+const DATA_LINE = /^\s*(VISOBS\d+\s+)?\d{12}[\s,]|^[0-9A-Z]{8}\s+\d{12}\s|"stations"|^\s*\[/m;   // 실제 자료 줄이 있어야 정상
 async function obsText(url, signal){
   let last = null;
   for(let i = 0; i < 3; i++){
@@ -953,7 +954,7 @@ async function obsText(url, signal){
       const r = await fetch(url, { cache: 'no-store', signal });
       if(!r.ok) throw new Error(r.status);
       const t = await r.text();
-      if(!/^\s*(VISOBS\d+\s+)?\d{12}\s|"stations"|^\s*\[/m.test(t)) throw new Error('자료 없음');   // 실제 자료 줄이 있어야 정상
+      if(!DATA_LINE.test(t)) throw new Error('자료 없음');   // 실제 자료 줄이 있어야 정상
       return t;
     } catch(e){ last = e; if(signal && signal.aborted) break; await new Promise(r => setTimeout(r, 800)); }
   }
@@ -1055,8 +1056,37 @@ function routeStats(fi, ti){
   return { pts, total, dangerPct: obs ? Math.round(danger / obs * 100) : null,
     hots: D.hotspots.filter(h => near(h.lat, h.lon, 1)), near };
 }
+// 기상청 서버 단기예보(api4.jsp): 시군 예보구역별 12시간 간격 — 오전(00시) 줄 TA = 아침 최저기온, 오후(12시) 줄 TA = 낮 최고기온
+// 예보구역 코드 ↔ 시군 (광주청 관할 25개, 위치는 시군청 부근). ※ 표시(?)는 확인 필요
+const FCST_REGS = [
+  ['11F20501', '광주', 35.160, 126.851], ['11F20502', '장성', 35.302, 126.785], ['11F20503', '나주', 35.016, 126.711], ['11F20504', '담양', 35.321, 126.988], ['11F20505', '화순', 35.064, 126.987],
+  ['11F20601', '구례', 35.202, 127.463], ['11F20602', '곡성', 35.282, 127.292], ['11F20405', '순천', 34.950, 127.487],
+  ['11F20401', '여수', 34.760, 127.662], ['11F20402', '광양', 34.940, 127.696], ['11F20403', '고흥', 34.611, 127.285], ['11F20404', '보성', 34.771, 127.080],
+  ['11F20301', '완도', 34.311, 126.755], ['11F20302', '해남', 34.573, 126.599], ['11F20303', '강진', 34.642, 126.767], ['11F20304', '장흥', 34.682, 126.907],
+  ['21F20101', '함평', 35.066, 126.517], ['21F20102', '영광', 35.277, 126.512], ['21F20201', '진도', 34.487, 126.264],
+  ['21F20801', '목포', 34.812, 126.392], ['21F20802', '영암', 34.800, 126.697], ['21F20803', '신안', 34.833, 126.351], ['21F20804', '무안', 34.990, 126.481]
+];
+let regFcstCache = null;
+async function regionForecast(pts, when){
+  try {
+    if(!regFcstCache || Date.now() - regFcstCache.at > 30 * 60000){
+      const t = await obsText(CFG.fcstRegUrl), ta = {};
+      t.split(/\r?\n/).forEach(l => { const c = l.trim().split(/\s+/); if(/^[0-9A-Z]{8}$/.test(c[0]) && /^\d{12}$/.test(c[2])){ const v = +c[12]; if(!isNaN(v) && v > -50) (ta[c[0]] ||= {})[c[2]] = v; } });
+      regFcstCache = { at: Date.now(), ta };
+    }
+    // 밤(12시 이후) 출발 → 다음 날 아침 최저, 아침(12시 전) 출발 → 그날 아침 최저
+    const d = new Date(when); if(d.getHours() >= 12) d.setDate(d.getDate() + 1);
+    const key = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}0000`;
+    const regs = new Set();
+    pts.forEach((n, i) => { if(i % 3 && i !== pts.length - 1) return; let b = null, bd = 1e9; FCST_REGS.forEach(r => { const k = km(n.lat, n.lon, r[2], r[3]); if(k < bd){ bd = k; b = r; } }); regs.add(b[0]); });
+    const temps = [...regs].map(r => regFcstCache.ta[r]?.[key]).filter(v => v != null);
+    return temps.length ? Math.min(...temps) : null;
+  } catch(e){ return null; }
+}
 async function routeForecast(pts, when){
-  if(!CFG.fcstUrl || !when) return null;
+  if(!when) return null;
+  if(CFG.fcstRegUrl) return regionForecast(pts, when);
+  if(!CFG.fcstUrl) return null;
   const sample = [pts[0], pts[Math.floor(pts.length / 2)], pts[pts.length - 1]];
   const grids = [...new Set(sample.map(n => toGrid(n.lat, n.lon)))];
   try {
@@ -1080,8 +1110,23 @@ const WRN_AREAS = [
 const WRN_SLOT = { '0259': '새벽', '0559': '새벽', '0859': '아침', '1159': '오전', '1459': '낮', '1759': '늦은 오후', '2059': '저녁', '2359': '밤', '1158': '오전', '1758': '오후', '0558': '새벽', '2358': '밤', '1458': '오후' };
 const WRN_ICON = { 대설: '❄', 한파: '🥶', 강풍: '💨', 호우: '🌧', 태풍: '🌀', 건조: '🔥', 폭염: '☀', 황사: '🌫', 풍랑: '🌊' };
 let wrnCache = null;
+// 기상청 서버 특보자료(api3.jsp): 발표·해제 이력 → 구역·종류별 마지막 기록이 해제(3)가 아니면 발효 중
+const WRN_CODE = { W: '강풍', R: '호우', C: '한파', D: '건조', O: '해일', N: '지진해일', V: '풍랑', T: '태풍', S: '대설', Y: '황사', H: '폭염', F: '안개' };
+const WRN_LVL = { 1: '예비', 2: '주의', 3: '경보' };
+function parseWrnHistory(text){
+  const last = new Map();
+  text.split(/\r?\n/).filter(l => /^\d{12},/.test(l.trim())).map(l => l.trim().replace(/=\s*$/, '').split(',').map(x => x.trim()))
+    .sort((a, b) => (a[2] + a[0]).localeCompare(b[2] + b[0]))
+    .forEach(([tmFc, tmEf, tmIn, stn, reg, wrn, lvl, cmd]) => last.set(reg + wrn, { reg, tmFc, tmEf, wrn: WRN_CODE[wrn] || wrn, lvl: WRN_LVL[lvl] || lvl, cmd }));
+  return [...last.values()].filter(w => w.cmd !== '3' && /^L118/.test(w.reg))
+    .map(w => ({ ...w, cmd: '발표', ed: '', name: (WRN_AREAS.find(a => a[0] === w.reg.slice(0, 6)) || [, w.reg === 'L1182500' ? '흑산도.홍도' : '전남광주'])[1] }));
+}
 async function loadWarnings(){
   if(wrnCache && Date.now() - wrnCache.at < 5 * 60000) return wrnCache.items;
+  if(CFG.wrnUrl){
+    try { wrnCache = { at: Date.now(), items: parseWrnHistory(await obsText(CFG.wrnUrl)) }; return wrnCache.items; }
+    catch(e){ return null; }
+  }
   if(!CFG.fcstUrl) return null;
   try {
     const j = await getJSON(`${CFG.fcstUrl.replace(/\/+$/, '')}/wrn`);
@@ -1090,7 +1135,7 @@ async function loadWarnings(){
     return wrnCache.items;
   } catch(e){ return null; }
 }
-const wrnName = w => w.lvl === '예비' ? `${w.wrn} 예비특보` : `${w.wrn}${w.lvl}보`;   // 대설주의보·한파경보
+const wrnName = w => w.lvl === '예비' ? `${w.wrn} 예비특보` : w.lvl === '경보' ? `${w.wrn}경보` : `${w.wrn}${w.lvl}보`;   // 대설주의보·한파경보
 function wrnWhen(w){
   const t = String(w.tmEf), d = new Date(), day = +t.slice(6, 8);
   const dayTxt = day === d.getDate() ? '오늘' : day === new Date(d.getTime() + 864e5).getDate() ? '내일' : `${day}일`;
@@ -1180,7 +1225,7 @@ async function renderHome(){
   lv.className = 'home-level lv-' + level; lv.textContent = badge; sub.textContent = text;
   $('#homeHist').textContent = st.dangerPct == null ? '이 길은 새벽 관측 기록이 없어요.'
     : `📋 기록: 추운 날 새벽에 관측차량이 달렸을 때 이 길의 ${st.dangerPct}%가 얼어 있었어요.`;
-  setCard('#homeFcst', fc != null ? T(fc) : '—', fc != null ? `${whenLabel} 기온 예보` : (when ? '예보 연결 전' : '시각을 고르세요'), fc != null && fc <= 0 ? '#dbeafe' : '');
+  setCard('#homeFcst', fc != null ? T(fc) : '—', fc != null ? (CFG.fcstRegUrl ? '그날 아침 최저기온 예보' : `${whenLabel} 기온 예보`) : (when ? '예보 연결 전' : '시각을 고르세요'), fc != null && fc <= 0 ? '#dbeafe' : '');
   setCard('#homeTemp', coldest ? T(coldest.temp) : '—', coldest ? `${coldest.name} (이 길 최저)` : '');
   setCard('#homeVis', foggy ? visTxt(foggy.vis) : '—', foggy ? (foggy.vis < 1000 ? '안개 주의 · ' : '') + foggy.name : '관측소 없음');
   $('#homeSrc').textContent = `예상 노면온도 = ${fc != null ? '기상청 단기예보 기온' : '지금 가장 추운 관측소 기온'} ${ROAD_OFFSET}℃ (관측차량 새벽 기록에서 노면이 기온보다 낮았던 정도) · 기록: 기상청 관측차량 2023~2026년 겨울 새벽`;
