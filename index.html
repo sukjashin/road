@@ -219,8 +219,9 @@ a{color:var(--ice)}
 /* 겨울 배경: 눈 덮인 언덕·침엽수·눈길 도로(직접 그린 그림) + 내리는 눈 */
 #homeView{background:
   url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" preserveAspectRatio="xMidYMax slice"%3E %3Cdefs%3E %3ClinearGradient id="h1" x1="0" y1="0" x2="0" y2="1"%3E%3Cstop offset="0" stop-color="%23e8f3fd"/%3E%3Cstop offset="1" stop-color="%23cfe4f7"/%3E%3C/linearGradient%3E %3ClinearGradient id="h2" x1="0" y1="0" x2="0" y2="1"%3E%3Cstop offset="0" stop-color="%23ffffff"/%3E%3Cstop offset="1" stop-color="%23e3eff9"/%3E%3C/linearGradient%3E %3ClinearGradient id="rd" x1="0" y1="0" x2="0" y2="1"%3E%3Cstop offset="0" stop-color="%239fb4cb"/%3E%3Cstop offset="1" stop-color="%236f86a2"/%3E%3C/linearGradient%3E %3Cg id="pine"%3E%3Cpath d="M0 -60 L14 -30 L7 -30 L20 -6 L10 -6 L24 18 L-24 18 L-10 -6 L-20 -6 L-7 -30 L-14 -30 Z" fill="%235b86a8"/%3E%3Cpath d="M0 -60 L9 -42 L-9 -42 Z M-12 -30 L12 -30 L6 -22 L-6 -22 Z M-16 -6 L16 -6 L8 2 L-8 2 Z" fill="%23fff"/%3E%3Crect x="-3" y="18" width="6" height="8" fill="%236b5a4b"/%3E%3C/g%3E %3C/defs%3E %3Cpath d="M0 230 Q120 170 260 205 T520 190 T800 200 V420 H0 Z" fill="url(%23h1)"/%3E %3Cg opacity=".75"%3E%3Cuse href="%23pine" transform="translate(90 214) scale(.55)"/%3E%3Cuse href="%23pine" transform="translate(130 206) scale(.45)"/%3E%3Cuse href="%23pine" transform="translate(640 200) scale(.5)"/%3E%3Cuse href="%23pine" transform="translate(700 206) scale(.6)"/%3E%3Cuse href="%23pine" transform="translate(735 210) scale(.42)"/%3E%3C/g%3E %3Cpath d="M0 290 Q200 240 400 268 T800 262 V420 H0 Z" fill="url(%23h2)"/%3E %3Cpath d="M372 268 Q392 266 410 268 L560 420 H210 Z" fill="url(%23rd)"/%3E %3Cpath d="M372 268 Q392 266 410 268 L430 300 Q395 296 362 300 Z" fill="%23dfe9f4" opacity=".5"/%3E %3Cg stroke="%23fff" stroke-width="3" stroke-linecap="round" stroke-dasharray="10 16"%3E%3Cpath d="M391 270 L386 420"/%3E%3C/g%3E %3Cpath d="M372 268 L210 420" stroke="%23fff" stroke-width="4"/%3E%3Cpath d="M410 268 L560 420" stroke="%23fff" stroke-width="4"/%3E %3Cg%3E%3Cuse href="%23pine" transform="translate(150 300) scale(1)"/%3E%3Cuse href="%23pine" transform="translate(95 318) scale(1.25)"/%3E%3Cuse href="%23pine" transform="translate(40 300) scale(.9)"/%3E%3Cuse href="%23pine" transform="translate(640 300) scale(1.1)"/%3E%3Cuse href="%23pine" transform="translate(705 322) scale(1.35)"/%3E%3Cuse href="%23pine" transform="translate(770 300) scale(.95)"/%3E%3C/g%3E %3Cpath d="M0 360 Q160 330 230 350 L210 420 H0 Z M800 360 Q650 330 570 352 L590 420 H800 Z" fill="%23ffffff"/%3E %3C/svg%3E') center bottom / 100% auto no-repeat,
-  radial-gradient(70% 40% at 78% 8%,rgba(255,255,255,.55) 0%,rgba(255,255,255,0) 60%),
-  linear-gradient(180deg,var(--sky1) 0%,var(--sky2) 48%,var(--sky3) 100%)}
+  radial-gradient(70% 40% at 78% 8%,rgba(255,255,255,.14) 0%,rgba(255,255,255,0) 60%),
+  linear-gradient(180deg,#1b4377 0%,#24548f 55%,#4f86c2 100%);
+  --glass:rgba(12,38,74,.72);--glass-line:rgba(255,255,255,.22)}
 @media (min-width:900px){ #homeView{background-size:max(100%,1100px) auto,auto,auto} }
 #homeView .view-in{position:relative;z-index:1;padding-bottom:min(46vw,300px)}
 .view[hidden]{display:none}
@@ -952,15 +953,20 @@ document.querySelectorAll('.layer').forEach(b => {
 
 /* ---------- 홈: 오늘 내 길 (날씨알리미 첫 화면처럼 — 큰 숫자 하나, 카드 셋, 특보 띠) ---------- */
 let trip = null;   // { fi, ti, when: Date|null }
-async function ensureObs(){
-  if(awsData.length) return true;
-  try {
-    if(CFG.awsUrl){
-      const r = await fetch(CFG.awsUrl, { cache: 'no-store' }); if(!r.ok) throw new Error(r.status);
-      awsData = parseAws(await r.text(), STATIONS);
-    } else if(DEMO) awsData = demoAws();
-    return awsData.length > 0;
-  } catch(e){ return false; }
+// 관측 받기 — 여러 곳에서 동시에 불러도 요청은 한 번만, 40초 넘으면 포기
+let obsJob = null;
+function ensureObs(){
+  if(awsData.length) return Promise.resolve(true);
+  return obsJob || (obsJob = (async () => {
+    try {
+      if(CFG.awsUrl){
+        const r = await fetch(CFG.awsUrl, { cache: 'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(40000) : undefined }); if(!r.ok) throw new Error(r.status);
+        awsData = parseAws(await r.text(), STATIONS);
+      } else if(DEMO) awsData = demoAws();
+      return awsData.length > 0;
+    } catch(e){ return false; }
+    finally { obsJob = null; }
+  })());
 }
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 // 새벽(4~8시) 관측에서 '노면 - 기온'의 추운 쪽 25% 값 → 예보 기온에 더해 예상 노면온도로 쓴다 (약 −1.5℃)
@@ -1090,7 +1096,10 @@ async function renderHome(){
   $('#homeNavTitle').textContent = `🧭 내비로 길안내 (도착: ${tn})`;
   $('#homeNav').innerHTML = navButtons(ti); $('#homeNavNote').textContent = NAV_NOTE;
   $('#homeHot').innerHTML = `<span class="bi">❄</span><span>${esc(fn)} → ${esc(tn)} 약 ${Math.round(st.total)}km${st.hots.length ? ` · 해마다 어는 곳 <b>${st.hots.length}곳</b>` : ''}</span><span class="go">지도에서 보기 ›</span>`;
-  const [ok, fc, wrns] = await Promise.all([ensureObs(), routeForecast(st.pts, when), loadWarnings()]);
+  // 기상청 관측이 느릴 때가 있어 5초만 기다리고 먼저 그린다 → 관측이 오면 다시 그린다
+  const obsP = ensureObs();
+  const [ok, fc, wrns] = await Promise.all([Promise.race([obsP, new Promise(r => setTimeout(() => r(null), 5000))]), routeForecast(st.pts, when), loadWarnings()]);
+  if(ok === null) obsP.then(got => { if(got && !$('#homeView').hidden) renderHome(); });
   const wrnOn = renderWarnings(wrns, st.pts);
   const aws = ok ? awsData.filter(s => s.temp != null && st.near(s.lat, s.lon, 5)) : [];
   const coldest = aws.reduce((b, s) => !b || s.temp < b.temp ? s : b, null);
@@ -1103,7 +1112,7 @@ async function renderHome(){
   $('#homeCap').textContent = `${whenLabel} 예상 노면온도 (이 길 가장 추운 곳)`;
   $('#homeBig').innerHTML = road == null ? '—<small>℃</small>' : `${road > 0 ? '+' : road < 0 ? '−' : ''}${Math.abs(road).toFixed(1)}<small>℃</small>`;
   let level, badge, text;
-  if(road == null){ level = 'none'; badge = '● 날씨를 받지 못했어요'; text = '교량·터널 출입구·그늘진 곳을 특히 조심하세요.'; }
+  if(road == null){ level = 'none'; badge = ok === null ? '● 기상청 실측 받는 중…' : '● 날씨를 받지 못했어요'; text = '교량·터널 출입구·그늘진 곳을 특히 조심하세요.'; }
   else if(road <= D.criteria.danger){ level = 'danger'; badge = `● ${whenLabel} 결빙 위험`; text = '노면이 얼 것으로 보여요. 다리 위·터널 출입구·그늘진 곳은 꼭 서행하세요.'; }
   else if(road <= D.criteria.caution){ level = 'caution'; badge = `● ${whenLabel} 결빙 주의`; text = '노면이 얼기 직전이에요. 기온이 영상이어도 길은 얼 수 있어요.'; }
   else if(fc == null && !night){ level = 'none'; badge = '● 낮에는 녹아요'; text = '출발 시각을 골라 그 시각의 노면을 확인하세요.'; }
