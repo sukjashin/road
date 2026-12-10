@@ -60,7 +60,7 @@ a{color:var(--ice)}
 .layer[aria-pressed=true] small{background:rgba(255,255,255,.25);color:#fff}
 
 /* 범례 */
-.legend{position:fixed;z-index:1000;right:10px;bottom:calc(var(--sheet-peek,128px) + 10px);display:flex;flex-direction:column;gap:4px;
+.legend{position:fixed;z-index:1000;right:10px;bottom:calc(var(--tab,0px) + env(safe-area-inset-bottom) + var(--sheet-peek,128px) + 10px);display:flex;flex-direction:column;gap:4px;
   padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.94);border:1px solid var(--line);font-size:12px;font-weight:700;color:var(--ink);box-shadow:0 2px 8px rgba(19,36,63,.12)}
 .legend span{display:flex;align-items:center;gap:6px}
 .legend i{width:18px;height:4px;border-radius:2px}
@@ -219,6 +219,7 @@ a{color:var(--ice)}
   overflow-y:auto;overscroll-behavior:contain;padding:16px max(16px,env(safe-area-inset-right)) 20px max(16px,env(safe-area-inset-left));
   background:radial-gradient(70% 40% at 78% 8%,rgba(255,255,255,.55) 0%,rgba(255,255,255,0) 60%),linear-gradient(180deg,var(--sky1) 0%,var(--sky2) 48%,var(--sky3) 100%);color:#fff}
 #infoView{background:var(--bg);color:var(--ink)}
+#infoView .view-in{padding-bottom:72px}
 /* 겨울밤 배경: 어두운 하늘 + 은은한 눈 + 눈 덮인 산 능선 (어느 화면에서나 카드 글씨가 잘 보이게 전체를 어둡게) */
 #homeView{background:
   url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 360" preserveAspectRatio="xMidYMax slice"%3E%3Cpath d="M0 210 L140 150 L260 190 L420 110 L560 170 L700 120 L860 185 L1010 95 L1160 165 L1300 125 L1450 175 L1600 140 V360 H0 Z" fill="%23284f82" opacity=".55"/%3E%3Cpath d="M420 110 L455 128 L440 132 L420 124 L398 134 L388 128 Z M1010 95 L1048 116 L1030 120 L1010 111 L990 122 L976 114 Z M700 120 L728 135 L700 130 L680 138 Z" fill="%23ffffff" opacity=".2"/%3E%3Cpath d="M0 260 L180 205 L330 245 L500 190 L680 240 L820 200 L1000 250 L1180 195 L1340 235 L1480 205 L1600 230 V360 H0 Z" fill="%231a3a66"/%3E%3Cpath d="M500 190 L530 206 L512 208 L500 202 L486 210 L474 204 Z M1180 195 L1212 212 L1194 214 L1180 207 L1165 214 L1152 208 Z" fill="%23ffffff" opacity=".18"/%3E%3Cpath d="M0 310 Q300 270 620 300 T1200 292 T1600 300 V360 H0 Z" fill="%23112b4f"/%3E%3C/svg%3E') center bottom / 100% auto no-repeat,
@@ -311,6 +312,25 @@ a{color:var(--ice)}
   .tabbar button[aria-current=page]{background:#e6effa}
   .view{left:0}
 }
+/* 바로가기(퀵메뉴) — 왼쪽 아래, 메뉴 탭 바로 위. 지도 화면에서는 아래 서랍 위로 올린다 */
+.quick{position:fixed;z-index:1160;left:max(12px,env(safe-area-inset-left));bottom:calc(var(--tab) + env(safe-area-inset-bottom) + 12px);display:flex;flex-direction:column;align-items:flex-start;gap:8px;transition:bottom .25s}
+body[data-tab=map] .quick{bottom:calc(var(--tab) + env(safe-area-inset-bottom) + var(--sheet-peek,128px) + 12px)}
+body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{display:none}
+.quick-btn{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 16px;border-radius:999px;border:0;background:#13243f;color:#fff;font:inherit;font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.28)}
+.quick-btn[aria-expanded=true]{background:#fff;color:#13243f}
+.quick-menu{display:flex;flex-direction:column;gap:4px;width:236px;padding:6px;border-radius:16px;background:#fff;box-shadow:0 8px 28px rgba(0,0,0,.28);transform-origin:bottom left;animation:qIn .16s ease-out}
+.quick-menu[hidden]{display:none}
+.quick-menu a{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 10px;border-radius:10px;color:var(--ink);text-decoration:none;font-size:15px;font-weight:800}
+.quick-menu a:hover,.quick-menu a:focus-visible{background:#eef4fb}
+.quick-menu a .qi{font-size:20px;width:26px;text-align:center;flex:none}
+.quick-menu a small{display:block;font-size:12px;font-weight:600;color:var(--sub)}
+@keyframes qIn{from{opacity:0;transform:scale(.92) translateY(6px)}to{opacity:1;transform:none}}
+@media (min-width:900px){
+  .quick{left:24px;bottom:24px}
+  body[data-tab=map] .quick,body[data-tab=route] .quick{left:calc(var(--panel) + 16px);bottom:24px}
+  body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{display:flex}
+}
+@media (prefers-reduced-motion:reduce){ .quick-menu{animation:none} }
 @media (prefers-reduced-motion:reduce){ .sheet{transition:none} }
 :focus-visible{outline:3px solid var(--ice);outline-offset:2px}
 </style>
@@ -413,6 +433,16 @@ a{color:var(--ice)}
     <p class="home-src">노면온도는 관측차량이 2023~2026년 겨울 새벽에 실제로 달리며 잰 값입니다.</p>
   </div>
 </section>
+
+<div class="quick" id="quick">
+  <div class="quick-menu" id="quickMenu" hidden>
+    <a href="https://www.roadplus.co.kr" target="_blank" rel="noopener"><span class="qi">🚚</span><span>로드플러스<small>고속도로 교통·제설 정보</small></span></a>
+    <a href="https://www.weather.go.kr/w/special-report/overall.do" target="_blank" rel="noopener"><span class="qi">⚠</span><span>기상특보<small>기상청 날씨누리</small></span></a>
+    <a href="guide.html"><span class="qi">❄</span><span>새벽 결빙 안내<small>숨은 결빙·제동거리</small></span></a>
+    <a href="tel:15882504"><span class="qi">📞</span><span>도로공사 콜센터<small>1588-2504 · 사고·결빙 신고</small></span></a>
+  </div>
+  <button type="button" class="quick-btn" id="quickBtn" aria-expanded="false" aria-controls="quickMenu"><span aria-hidden="true">🔗</span>바로가기</button>
+</div>
 
 <nav class="tabbar" aria-label="메뉴">
   <button type="button" data-tab="home" aria-current="page"><span class="ic">🏠</span>홈</button>
@@ -1328,6 +1358,7 @@ async function renderHome(){
 
 /* ---------- 탭 메뉴 ---------- */
 function setTab(name){
+  document.body.dataset.tab = name; quickToggle(false);
   document.querySelectorAll('.tabbar [data-tab]').forEach(b => { if(b.dataset.tab === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $('#homeView').hidden = name !== 'home';
   $('#infoView').hidden = name !== 'info';
@@ -1342,6 +1373,19 @@ function setTab(name){
   if(name === 'map' && innerWidth < 900){ sheet.classList.remove('open'); $('#grab').setAttribute('aria-expanded', 'false'); $('#grabHint').textContent = '당겨서 펼치기 ▲'; }
 }
 document.querySelectorAll('.tabbar [data-tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+// 바로가기 열고 닫기 — 바깥을 누르거나 Esc로 닫힘
+function quickToggle(open){
+  const btn = $('#quickBtn'), menu = $('#quickMenu'); if(!btn) return;
+  open = open ?? btn.getAttribute('aria-expanded') !== 'true';
+  btn.setAttribute('aria-expanded', String(open)); menu.hidden = !open;
+  btn.innerHTML = open ? '<span aria-hidden="true">✕</span>닫기' : '<span aria-hidden="true">🔗</span>바로가기';
+}
+$('#quickBtn').addEventListener('click', e => { e.stopPropagation(); quickToggle(); });
+$('#quickMenu').addEventListener('click', () => quickToggle(false));
+document.addEventListener('click', e => { if(!e.target.closest('#quick')) quickToggle(false); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape') quickToggle(false); });
+document.body.dataset.tab = 'home';
+new MutationObserver(() => document.body.classList.toggle('sheet-open', $('#sheet').classList.contains('open'))).observe($('#sheet'), { attributes: true, attributeFilter: ['class'] });
 
 stamp();
 if(SAMPLE) toast(CFG.sampleNotice || '예시 자료 모드입니다. 날씨 값은 실제 관측이 아닙니다.', 5000);
