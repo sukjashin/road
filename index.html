@@ -82,6 +82,9 @@ a{color:var(--ice)}
 .aws-tag b{padding:1px 6px;border-radius:6px;font-size:12px;font-weight:700;white-space:nowrap;border:1px solid rgba(255,255,255,.18);box-shadow:0 1px 3px rgba(0,0,0,.35)}
 .aws-tag b.minus{background:rgba(37,99,235,.9);color:#fff}
 .aws-tag b.plus{background:rgba(255,255,255,.95);color:var(--ink);border-color:var(--line)}
+.aws-tag b.miss{background:rgba(148,163,184,.9);color:#fff;font-size:11px}
+.aws-tag.stale b{opacity:.55}
+.z-far .aws-tag b.miss{background:#cbd5e1}
 .aws-tag .row{display:flex;align-items:stretch}
 /* 시정 관측 지점: 기온 옆에 시정 칩을 붙인다. 색 = 시정 등급 (1km 미만 빨강 · 5km 미만 주황 · 그 이상 청록) */
 .aws-tag .vchip{display:inline-flex;align-items:center;gap:3px;margin-left:-3px;padding:1px 6px 1px 7px;border-radius:0 6px 6px 0;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.35)}
@@ -252,6 +255,9 @@ a{color:var(--ice)}
 .lv-safe .lv-ic{background:#34c77b;color:#06321b}
 .lv-safe .lv-tag{background:rgba(52,199,123,.22);color:#b8f7d4}
 .lv-none{background:var(--glass);color:#fff;border:1px solid var(--glass-line)}
+.lv-hold{background:rgba(148,163,184,.22);color:#e2e8f0;border:1.5px dashed rgba(226,232,240,.6)}
+.lv-hold .lv-ic{background:#94a3b8;color:#0f172a}
+.lv-hold .lv-tag{background:rgba(148,163,184,.35);color:#f1f5f9}
 @keyframes lvBlink{0%,100%{background:#e5484d;box-shadow:0 0 0 0 rgba(229,72,77,.75)}50%{background:#a8141c;box-shadow:0 0 0 10px rgba(229,72,77,0)}}
 @keyframes lvPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,166,35,.6)}50%{box-shadow:0 0 0 8px rgba(245,166,35,0)}}
 @media (prefers-reduced-motion:reduce){.lv-danger,.lv-caution{animation:none}}
@@ -267,6 +273,7 @@ a{color:var(--ice)}
 #tripSwap{width:40px;padding:0;border-radius:50%;height:40px}
 .home-cap{font-size:14px;font-weight:700;color:rgba(255,255,255,.9);margin-bottom:-10px}
 .home-big{font-size:clamp(56px,18vw,88px);font-weight:800;line-height:1;letter-spacing:-.04em;text-shadow:0 2px 12px rgba(0,0,0,.12)}
+.home-big .big-na{font-size:.45em;font-weight:800;color:rgba(255,255,255,.55);letter-spacing:-.02em}
 .home-big small{font-size:.4em;font-weight:700;margin-left:4px;vertical-align:top;color:rgba(255,255,255,.85)}
 .home-sub{font-size:17px;line-height:1.55;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.12)}
 .home-sub em{font-style:normal;color:rgba(255,255,255,.88);font-size:15px}
@@ -328,6 +335,7 @@ a{color:var(--ice)}
   <span><i style="background:var(--safe)"></i>안전</span>
   <span class="aws-only"><i class="dot" style="background:#60a5fa"></i>기온 영하</span>
   <span class="aws-only"><i class="dot" style="background:#8796ad"></i>기온 영상</span>
+  <span class="aws-only"><i class="dot" style="background:#cbd5e1"></i>자료 없음(점검·지연)</span>
   <span class="aws-only">◆ 가시거리 관측소</span>
   <span class="aws-only sub"><i class="dia" style="background:#ef4444"></i>1km 미만</span>
   <span class="aws-only sub"><i class="dia" style="background:#f59e0b"></i>1~5km</span>
@@ -686,7 +694,7 @@ function analyzeRoute(){
   // 경로 1km 안의 상습 결빙지점, 3km 안의 AWS 지점
   const near = (la, lo, r) => pts.some(n => km(la, lo, n.lat, n.lon) < r);
   const hots = D.hotspots.filter(h => near(h.lat, h.lon, 1));
-  const aws = (awsData.length ? awsData : []).filter(s => s.temp != null && near(s.lat, s.lon, 3));
+  const aws = (awsData.length ? awsData : []).filter(s => s.temp != null && obsAge(s.time) <= STALE_T && near(s.lat, s.lon, 3));
   const coldAws = aws.filter(s => s.temp <= 0).length, fogAws = aws.filter(s => s.vis != null && s.vis < 1000).length;
   const obsKm = total - seg.none, pctOf = v => obsKm ? Math.round(v / obsKm * 100) : 0;
   map.fitBounds(L.latLngBounds(pts.map(n => [n.lat, n.lon])), { padding: [40, 40] });
@@ -856,7 +864,7 @@ function parseAws(text, stations = []){
     out.push({ id: st.id, name: st.name, lat, lon, time: last.time, temp: last.t, hum: last.h, vis: lastVis ? lastVis.v : last.v, hasVis,
       hist: hist.length > 1 ? hist.map(r => ({ t: r.t, v: r.v })) : null });
   });
-  return out.filter(s => s.temp != null || s.vis != null);
+  return out;   // 결측 지점도 남긴다(지도에 회색 '자료 없음'으로 표시)
 }
 // 서버가 응답하지 않아도 화면이 멈추지 않도록 12초에서 끊는다
 async function getJSON(url, ms = 12000){
@@ -866,7 +874,11 @@ async function getJSON(url, ms = 12000){
   return r.json();
 }
 
-let awsData = [], awsTimer = 0;
+let awsData = [], awsTimer = 0, awsAt = 0;
+// 자료가 이보다 오래되면 '지연'으로 본다: 1분 기온 30분, 시간 시정 2시간
+const STALE_T = 30, STALE_V = 120;
+const obsAge = t => { const d = new Date(String(t || '').replace(' ', 'T')).getTime(); return isNaN(d) ? Infinity : (Date.now() - d) / 60000; };
+const obsAgeTxt = t => { const m = obsAge(t); return m === Infinity ? '시각 모름' : m < 60 ? `${Math.round(m)}분` : m < 1440 ? `${Math.floor(m / 60)}시간` : `${Math.floor(m / 1440)}일`; };
 function spark(hist, label = '최근 3시간 기온(파랑)·시정(주황) 변화'){
   const W = 260, H = 70, pad = 6;
   const line = (vals, color) => {
@@ -913,13 +925,14 @@ function awsPopup(s){
     ${cold && wet ? '<p class="warn">영하 + 습도 90% 이상 · 서리·결빙 주의</p>' : ''}
     ${s.hist ? spark(s.hist) : ''}
     ${CFG.fcstUrl ? `<div class="fc" data-grid="${esc(s.grid)}"><p class="when">앞으로 6시간 예보 불러오는 중…</p></div>` : ''}
+    ${s.temp == null ? '<p class="warn">기온 자료 없음 (장비 점검 또는 전송 지연)</p>' : obsAge(s.time) > STALE_T ? `<p class="warn">${obsAgeTxt(s.time)} 전 자료예요 (전송 지연)</p>` : ''}
     <p class="when">${hm(s.time)} 관측 · 기상청${s.hasVis ? ` · 가시거리 ${hm(s.visTime || s.time)}` : ''}</p></div>`;
 }
 function drawAws(){
   awsLayer.clearLayers();
   awsData.forEach(s => {
     const vg = s.hasVis && s.vis != null ? visGrade(s.vis) : '';
-    const html = `<div class="aws-tag${vg ? ` has-vis vg-${vg}-w` : ''}"><div class="row"><b class="${s.temp != null && s.temp <= 0 ? 'minus' : 'plus'} num">${s.temp == null ? '—' : T(s.temp)}</b>${vg ? `<span class="vchip vg-${vg} num" title="시정">${EYE}${visTxt(s.vis)}</span>` : ''}</div><i></i></div>`;
+    const html = `<div class="aws-tag${vg ? ` has-vis vg-${vg}-w` : ''}${obsAge(s.time) > STALE_T ? ' stale' : ''}"><div class="row"><b class="${s.temp == null ? 'miss' : s.temp <= 0 ? 'minus' : 'plus'} num">${s.temp == null ? '자료 없음' : T(s.temp)}</b>${vg ? `<span class="vchip vg-${vg} num" title="시정">${EYE}${visTxt(s.vis)}</span>` : ''}</div><i></i></div>`;
     L.marker([s.lat, s.lon], { icon: L.divIcon({ html, className: '', iconSize: [0, 0] }), title: `${s.name} AWS` })
       .bindPopup(() => awsPopup(s), { maxWidth: 290, autoPanPaddingTopLeft: L.point(10, 120) })
       .on('popupopen', e => { if(CFG.fcstUrl) fillForecast(e.popup.getElement()); })
@@ -995,7 +1008,7 @@ async function loadAws(){
     if(!CFG.awsUrl && !DEMO){ drawStationsOnly(); toast(`관측소 ${STATIONS.length}곳 위치입니다. 지금 날씨는 연결 후 표시됩니다.`); return; }
     if(DEMO && !CFG.awsUrl) awsData = demoAws();
     else {
-      awsData = await fetchObs();
+      awsData = await fetchObs(); awsAt = Date.now();
     }
     drawAws(); stamp();
   } catch(e){ toast(`지금 날씨를 받지 못했습니다${e && e.message && !/^\d+$/.test(e.message) ? ` (${e.message})` : ''}. 잠시 후 다시 시도합니다.`); }
@@ -1030,15 +1043,15 @@ let trip = null;   // { fi, ti, when: Date|null }
 // 관측 받기 — 여러 곳에서 동시에 불러도 요청은 한 번만, 40초 넘으면 포기
 let obsJob = null;
 function ensureObs(){
-  if(awsData.length) return Promise.resolve(true);
+  if(awsData.length && Date.now() - awsAt < 10 * 60000) return Promise.resolve(true);   // 10분 지나면 새로 받기
   return obsJob || (obsJob = (async () => {
     try {
       if(CFG.awsUrl){
         const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 40000);
-        awsData = await fetchObs(ctl.signal).finally(() => clearTimeout(timer));
-      } else if(DEMO) awsData = demoAws();
+        awsData = await fetchObs(ctl.signal).finally(() => clearTimeout(timer)); awsAt = Date.now();
+      } else if(DEMO){ awsData = demoAws(); awsAt = Date.now(); }
       return awsData.length > 0;
-    } catch(e){ return false; }
+    } catch(e){ return awsData.length > 0; }   // 새로 받기 실패 → 이전 자료가 있으면 그대로(오래되면 아래에서 '지연' 표시)
     finally { obsJob = null; }
   })());
 }
@@ -1220,31 +1233,41 @@ async function renderHome(){
   loadWarnings().then(w => renderWarnings(w, st.pts));   // 특보는 오는 대로 바로 표시
   const [ok, fc, wrns] = await Promise.all([Promise.race([obsP, new Promise(r => setTimeout(() => r(null), 5000))]), routeForecast(st.pts, when), loadWarnings()]);
   if(ok === null) obsP.then(got => { if(got && !$('#homeView').hidden) renderHome(); });
+  // 받지 못했으면 3분 뒤 자동으로 다시 시도
+  clearTimeout(renderHome.retry);
+  if(ok === false || (fc == null && when)) renderHome.retry = setTimeout(() => { if(!$('#homeView').hidden) renderHome(); }, 3 * 60000);
   const wrnOn = renderWarnings(wrns, st.pts);
-  const aws = ok ? awsData.filter(s => s.temp != null && st.near(s.lat, s.lon, 5)) : [];
-  const coldest = aws.reduce((b, s) => !b || s.temp < b.temp ? s : b, null);
-  const foggy = aws.filter(s => s.hasVis && s.vis != null).reduce((b, s) => !b || s.vis < b.vis ? s : b, null);
+  // 결측(−99.9)·지연 자료는 판단에 쓰지 않는다. 지연 자료는 회색으로 '지연'이라고만 보여 준다
+  const onRoute = ok ? awsData.filter(s => st.near(s.lat, s.lon, 5)) : [];
+  const minBy = (a, k) => a.reduce((b, s) => !b || s[k] < b[k] ? s : b, null);
+  const withT = onRoute.filter(s => s.temp != null), freshT = withT.filter(s => obsAge(s.time) <= STALE_T);
+  const coldest = minBy(freshT, 'temp'), staleCold = coldest ? null : minBy(withT, 'temp');
+  const visAll = onRoute.filter(s => s.hasVis && s.vis != null), visFresh = visAll.filter(s => obsAge(s.visTime || s.time) <= STALE_V);
+  const foggy = minBy(visFresh, 'vis'), staleFog = foggy ? null : minBy(visAll, 'vis');
+  const routeStn = STATIONS.filter(s => st.near(s.lat, s.lon, 5)).length;
+  const missN = Math.max(0, routeStn - freshT.length);
   // 판단은 '예상 노면온도' 하나로: 출발 시각 예보 기온(없으면 지금 가장 추운 관측소) + 새벽 노면 보정
   const nowH = new Date().getHours(), night = nowH >= 18 || nowH < 9;
   const air = fc != null ? fc : coldest ? coldest.temp : null;
   const road = air == null ? null : Math.round((air + ROAD_OFFSET) * 10) / 10;
   const whenLabel = when ? $('#tripWhen').selectedOptions[0].textContent : '지금';
   $('#homeCap').textContent = `${whenLabel} 예상 노면온도 (이 길 가장 추운 곳)`;
-  $('#homeBig').innerHTML = road == null ? '—<small>℃</small>' : `${road > 0 ? '+' : road < 0 ? '−' : ''}${Math.abs(road).toFixed(1)}<small>℃</small>`;
+  $('#homeBig').innerHTML = road == null ? `<span class="big-na">${ok === null ? '확인 중' : '자료 없음'}</span>` : `${road > 0 ? '+' : road < 0 ? '−' : ''}${Math.abs(road).toFixed(1)}<small>℃</small>`;
   let level, badge, text;
-  if(road == null){ level = 'none'; badge = ok === null ? '● 기상청 실측 받는 중…' : '● 날씨를 받지 못했어요'; text = '교량·터널 출입구·그늘진 곳을 특히 조심하세요.'; }
+  if(road == null && ok === null){ level = 'none'; badge = '● 기상청 실측 받는 중…'; text = '교량·터널 출입구·그늘진 곳을 특히 조심하세요.'; }
+  else if(road == null){ level = 'hold'; badge = '● 판단 보류 — 날씨누리에서 확인하세요'; text = '예보와 관측 자료를 받지 못해 결빙을 판단할 수 없어요. 3분 뒤 다시 시도해요. 그동안 교량·그늘진 곳은 조심하세요.'; }
   else if(road <= D.criteria.danger){ level = 'danger'; badge = `● ${whenLabel} 결빙 위험`; text = '노면이 얼 것으로 보여요. 다리 위·터널 출입구·그늘진 곳은 꼭 서행하세요.'; }
   else if(road <= D.criteria.caution){ level = 'caution'; badge = `● ${whenLabel} 결빙 주의`; text = '노면이 얼기 직전이에요. 기온이 영상이어도 길은 얼 수 있어요.'; }
-  else if(fc == null && when){ level = 'none'; badge = '● 예보를 받지 못했어요'; text = `지금 기온으로 계산한 값이에요. 잠시 뒤 다시 열어 주세요. 교량·그늘진 곳은 조심하세요.`; }
+  else if(fc == null && when){ level = 'hold'; badge = '● 판단 보류 — 예보 자료 없음'; text = `지금 기온으로 계산한 값이에요. 잠시 뒤 다시 열어 주세요. 교량·그늘진 곳은 조심하세요.`; }
   else if(fc == null && !night){ level = 'none'; badge = '● 낮에는 녹아요'; text = '출발 시각을 골라 그 시각의 노면을 확인하세요.'; }
   else { level = 'safe'; badge = `● ${whenLabel} 결빙 걱정 적어요`; text = '그래도 다리 위와 그늘진 곳은 조심하세요.'; }
   if(foggy && foggy.vis < 1000) text += ' 안개로 앞이 잘 안 보이는 곳이 있어요.';
   if(wrnOn && wrnOn.some(x => /대설|한파/.test(x.w.wrn))){
     text = `${wrnOn.map(x => wrnName(x.w)).join('·')} 발효 중이에요. ` + text;
-    if(level === 'safe' || level === 'none'){ level = 'caution'; badge = `● ${wrnOn.map(x => wrnName(x.w)).join('·')} 발효 중`; }
+    if(level === 'safe' || level === 'none' || level === 'hold'){ level = 'caution'; badge = `● ${wrnOn.map(x => wrnName(x.w)).join('·')} 발효 중`; }
   }
   lv.className = 'home-level lv-' + level;
-  const LV_IC = { danger: '⚠', caution: '!', safe: '✓' }, LV_TAG = { danger: '위험', caution: '주의', safe: '안전' };
+  const LV_IC = { danger: '⚠', caution: '!', safe: '✓', hold: '?' }, LV_TAG = { danger: '위험', caution: '주의', safe: '안전', hold: '보류' };
   if(LV_IC[level]) lv.innerHTML = `<span class="lv-ic" aria-hidden="true">${LV_IC[level]}</span><span class="lv-tx">${esc(badge.replace(/^●\s*/, ''))}</span><span class="lv-tag">${LV_TAG[level]}</span>`;
   else lv.textContent = badge;
   $('#homeView').classList.toggle('risk-danger', level === 'danger');
@@ -1252,10 +1275,15 @@ async function renderHome(){
   sub.textContent = text;
   $('#homeHist').textContent = st.dangerPct == null ? '이 길은 새벽 관측 기록이 없어요.'
     : `📋 기록: 추운 날 새벽에 관측차량이 달렸을 때 이 길의 ${st.dangerPct}%가 얼어 있었어요.`;
-  setCard('#homeFcst', fc != null ? T(fc) : '—', fc != null ? (CFG.fcstRegUrl ? '그날 아침 최저기온 예보' : `${whenLabel} 기온 예보`) : (when ? '예보 연결 전' : '시각을 고르세요'), fc != null && fc <= 0 ? '#dbeafe' : '');
-  setCard('#homeTemp', coldest ? T(coldest.temp) : '—', coldest ? `${coldest.name} (이 길 최저)` : '');
-  setCard('#homeVis', foggy ? visTxt(foggy.vis) : '—', foggy ? (foggy.vis < 1000 ? '안개 주의 · ' : '') + foggy.name : '관측소 없음');
-  $('#homeSrc').textContent = `예상 노면온도 = ${fc != null ? '기상청 단기예보 기온' : '지금 가장 추운 관측소 기온'} ${ROAD_OFFSET}℃ (관측차량 새벽 기록에서 노면이 기온보다 낮았던 정도) · 기록: 기상청 관측차량 2023~2026년 겨울 새벽`;
+  setCard('#homeFcst', fc != null ? T(fc) : '—', fc != null ? (CFG.fcstRegUrl ? '그날 아침 최저기온 예보' : `${whenLabel} 기온 예보`) : (when ? (CFG.fcstRegUrl || CFG.fcstUrl ? '예보 자료 없음' : '예보 연결 전') : '시각을 고르세요'), fc != null && fc <= 0 ? '#dbeafe' : '');
+  const GRAY = 'rgba(255,255,255,.45)', noObs = ok === null ? '받는 중…' : ok === false ? '받지 못함 · 곧 재시도' : '자료 없음 (장비 점검)';
+  if(coldest) setCard('#homeTemp', T(coldest.temp), `${coldest.name} (이 길 최저)${missN ? ` · ${missN}곳 자료 없음` : ''}`);
+  else if(staleCold) setCard('#homeTemp', T(staleCold.temp), `${hm(staleCold.time)} 관측 · 지연`, GRAY);
+  else setCard('#homeTemp', '—', noObs);
+  if(foggy) setCard('#homeVis', visTxt(foggy.vis), (foggy.vis < 1000 ? '안개 주의 · ' : '') + foggy.name);
+  else if(staleFog) setCard('#homeVis', visTxt(staleFog.vis), `${hm(staleFog.visTime || staleFog.time)} 관측 · 지연`, GRAY);
+  else setCard('#homeVis', '—', onRoute.some(s => s.hasVis) || ok !== true ? noObs : '이 길에 시정 관측소 없음');
+  $('#homeSrc').textContent = `예상 노면온도 = ${fc != null ? '기상청 단기예보 기온' : coldest ? '지금 가장 추운 관측소 기온' : '(자료 없음)'} ${ROAD_OFFSET}℃ (관측차량 새벽 기록에서 노면이 기온보다 낮았던 정도) · 기록: 기상청 관측차량 2023~2026년 겨울 새벽`;
 }
 (function homeUi(){
   const f = $('#tripFrom'), t = $('#tripTo'), w = $('#tripWhen');
