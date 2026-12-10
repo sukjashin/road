@@ -297,7 +297,7 @@ a{color:var(--ice)}
 .home-actions button{min-height:50px;border-radius:14px;border:1px solid var(--glass-line);background:var(--glass);color:#fff;font:inherit;font-size:15px;font-weight:800;cursor:pointer}
 .home-actions button.pri{background:#fff;border-color:#fff;color:var(--sky1)}
 .home-src{font-size:12px;color:#fff;text-shadow:0 1px 3px rgba(10,50,110,.9),0 0 6px rgba(10,50,110,.6)}
-#infoView .home-src{color:var(--muted)}
+#infoView .home-src{color:var(--muted);text-shadow:none}
 .info-list{display:flex;flex-direction:column;gap:8px}
 .info-list a{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:700}
 .info-list a small{display:block;font-weight:500;font-size:12.5px;color:var(--sub)}
@@ -406,10 +406,9 @@ a{color:var(--ice)}
     <h2 style="margin:0;font-size:20px">특보·안내</h2>
     <div class="info-wrn" id="infoWrn">전남광주 기상특보 확인 중…</div>
     <div class="info-list">
-      <a href="https://www.weather.go.kr/w/special-report/overall.do" target="_blank" rel="noopener"><span class="bi">⚠</span><span>기상특보<small>대설·한파·강풍·안개 특보 (기상청 날씨누리)</small></span></a>
-      <a href="https://www.roadplus.co.kr" target="_blank" rel="noopener"><span class="bi">🚚</span><span>로드플러스<small>고속도로 실시간 교통·제설 정보 (한국도로공사)</small></span></a>
-      <a href="https://www.weather.go.kr" target="_blank" rel="noopener"><span class="bi">🌦</span><span>기상청 날씨알리미·날씨누리<small>동네예보, 레이더, 위성</small></span></a>
       <a href="guide.html"><span class="bi">❄</span><span>새벽 결빙 안전운행 안내<small>숨은 결빙, 화물차 제동거리, 방면별 관측 결과</small></span></a>
+      <a href="https://www.roadplus.co.kr" target="_blank" rel="noopener"><span class="bi">🚚</span><span>로드플러스<small>고속도로 실시간 교통·제설 정보 (한국도로공사)</small></span></a>
+      <a href="https://www.weather.go.kr/w/special-report/overall.do" target="_blank" rel="noopener"><span class="bi">⚠</span><span>기상특보 자세히 보기<small>대설·한파·강풍·안개 특보 원문 (기상청 날씨누리)</small></span></a>
     </div>
     <p class="home-src">노면온도는 관측차량이 2023~2026년 겨울 새벽에 실제로 달리며 잰 값입니다.</p>
   </div>
