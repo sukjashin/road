@@ -874,7 +874,7 @@ async function getJSON(url, ms = 12000){
   return r.json();
 }
 
-let awsData = [], awsTimer = 0, awsAt = 0;
+let awsData = [], awsTimer = 0, awsAt = 0, visGap = false;
 // 자료가 이보다 오래되면 '지연'으로 본다: 1분 기온 30분, 시간 시정 2시간
 const STALE_T = 30, STALE_V = 120;
 const obsAge = t => { const d = new Date(String(t || '').replace(' ', 'T')).getTime(); return isNaN(d) ? Infinity : (Date.now() - d) / 60000; };
@@ -996,8 +996,17 @@ async function obsText(url, signal){
 async function fetchObs(signal){
   const [a, v] = await Promise.all([obsText(CFG.awsUrl, signal), CFG.visUrl ? obsText(CFG.visUrl, signal).catch(() => null) : null]);
   const list = parseAws(a, STATIONS);
+  // 시정(api2)은 매시 정각 직후 몇 분간 비어 있다 → 마지막으로 받은 시정을 기억해 두었다가 쓴다(2시간 넘으면 화면에서 '지연')
+  let vrows = null;
   if(v){
-    const vis = new Map(parseAws(v, STATIONS).filter(s => s.vis != null).map(s => [String(s.id), s]));
+    vrows = parseAws(v, STATIONS).filter(s => s.vis != null).map(s => ({ id: String(s.id), vis: s.vis, time: s.time }));
+    try { localStorage.setItem('roadmap-vis', JSON.stringify(vrows)); } catch(e) {}
+  } else if(CFG.visUrl){
+    try { vrows = JSON.parse(localStorage.getItem('roadmap-vis') || 'null'); } catch(e) {}
+  }
+  visGap = !!CFG.visUrl && !v;
+  if(vrows){
+    const vis = new Map(vrows.map(x => [x.id, x]));
     list.forEach(s => { const x = vis.get(String(s.id)); if(x){ s.vis = x.vis; s.hasVis = true; s.visTime = x.time; } });
   }
   return list;
@@ -1007,7 +1016,9 @@ async function loadAws(){
     if(!CFG.awsUrl && CFG.fcstUrl){ awsData = await loadGridWeather(); drawAws(); stamp(); return; }
     if(!CFG.awsUrl && !DEMO){ drawStationsOnly(); toast(`관측소 ${STATIONS.length}곳 위치입니다. 지금 날씨는 연결 후 표시됩니다.`); return; }
     if(DEMO && !CFG.awsUrl) awsData = demoAws();
+    else if(awsData.length && Date.now() - awsAt < 10 * 60000){ /* 홈에서 방금 받은 자료 → 바로 그림 */ }
     else {
+      if(awsData.length) drawAws();   // 새로 받는 동안 이전 자료를 먼저 보여 준다
       awsData = await fetchObs(); awsAt = Date.now();
     }
     drawAws(); stamp();
@@ -1282,7 +1293,7 @@ async function renderHome(){
   else setCard('#homeTemp', '—', noObs);
   if(foggy) setCard('#homeVis', visTxt(foggy.vis), (foggy.vis < 1000 ? '안개 주의 · ' : '') + foggy.name);
   else if(staleFog) setCard('#homeVis', visTxt(staleFog.vis), `${hm(staleFog.visTime || staleFog.time)} 관측 · 지연`, GRAY);
-  else setCard('#homeVis', '—', onRoute.some(s => s.hasVis) || ok !== true ? noObs : '이 길에 시정 관측소 없음');
+  else setCard('#homeVis', '—', ok === true && visGap ? '시정 자료 갱신 중 (매시 정각 직후)' : onRoute.some(s => s.hasVis) || ok !== true ? noObs : '이 길에 시정 관측소 없음');
   $('#homeSrc').textContent = `예상 노면온도 = ${fc != null ? '기상청 단기예보 기온' : coldest ? '지금 가장 추운 관측소 기온' : '(자료 없음)'} ${ROAD_OFFSET}℃ (관측차량 새벽 기록에서 노면이 기온보다 낮았던 정도) · 기록: 기상청 관측차량 2023~2026년 겨울 새벽`;
 }
 (function homeUi(){
