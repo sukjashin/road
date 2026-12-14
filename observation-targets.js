@@ -57,7 +57,7 @@ const COLUMN_ALIASES = {
 };
 const RESAMPLE_SEC = 10; // 초당 여러 건인 자료는 10초에 1건으로 줄인다(지도·위치 비교 계산량 제한, 약 150m 간격)
 
-function normalizeObservationText(text){
+function normalizeObservationText(text, resampleSec = RESAMPLE_SEC){
   const lines = String(text).replace(/^﻿/, '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   if(!lines.length || /^\d{4}-\d{2}-\d{2}/.test(lines[0])) return { text, converted: false };
   if(lines[0].startsWith('#')) return remapAwsColumns(lines, text);
@@ -80,6 +80,8 @@ function normalizeObservationText(text){
   }).filter(Boolean);
   if(!rows.length) return { text, converted: false };
 
+  // 엑셀처럼 시각이 '08:14:00'(초가 늘 00)으로만 적힌 파일은 초가 없는 것으로 본다 → 아래에서 같은 분 안에 고르게 나눈다
+  if(rows.every(r => !r.s)) rows.forEach(r => { r.s = null; });
   const minuteKey = r => ((r.y * 100 + r.mo) * 100 + r.d) * 10000 + r.h * 100 + r.mi;
   // 최신 행이 위에 있는 파일은 시간순으로 뒤집는다
   if(minuteKey(rows[0]) > minuteKey(rows[rows.length - 1])) rows.reverse();
@@ -97,7 +99,7 @@ function normalizeObservationText(text){
   // RESAMPLE_SEC 구간마다 가운데 행 하나를 대표로 남긴다
   const buckets = new Map();
   rows.forEach(r => {
-    const key = Math.floor(ms(r) / (RESAMPLE_SEC * 1000));
+    const key = Math.floor(ms(r) / (resampleSec * 1000));
     if(!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push(r);
   });
@@ -229,12 +231,19 @@ async function xlsxToCsv(buffer, inflateRaw){
 // 4) 15분 넘게 끊기면 다른 주행으로 나눔 (일출전/일출후 등)
 const TRIP_GAP_MIN = 15;
 const MIN_TRIP_ROWS = 10;
-async function prepareObservationEntries(files, inflateRaw){
+// opts.preferReal: 분석용 — 같은 날 real(1초) 파일이 있으면 aws(1분) 파일을 건너뛰고, 초 단위 자료를 줄이지 않는다
+async function prepareObservationEntries(files, inflateRaw, opts = {}){
+  const preferReal = !!opts.preferReal, sec = preferReal ? 1 : RESAMPLE_SEC;
   const skipped = [];
+  const realKeys = new Set(files.map(f => `${f.target}::${f.name.replace(/_real_/i, '_@_')}`).filter(k => k.includes('_@_')));
   const awsKeys = new Set(files.map(f => `${f.target}::${f.name.replace(/_aws_/i, '_@_')}`).filter(k => k.includes('_@_')));
   const parsed = [];
   for(const f of files){
-    if(/_real_/i.test(f.name) && awsKeys.has(`${f.target}::${f.name.replace(/_real_/i, '_@_')}`)){
+    if(preferReal && /_aws_/i.test(f.name) && realKeys.has(`${f.target}::${f.name.replace(/_aws_/i, '_@_')}`)){
+      skipped.push({ name: f.name, reason: '같은 날 1초(real) 파일이 있어 분석에는 그것을 씀' });
+      continue;
+    }
+    if(!preferReal && /_real_/i.test(f.name) && awsKeys.has(`${f.target}::${f.name.replace(/_real_/i, '_@_')}`)){
       skipped.push({ name: f.name, reason: '같은 날 aws 파일이 있어 건너뜀(real은 같은 주행의 초 단위 원시자료)' });
       continue;
     }
@@ -245,7 +254,7 @@ async function prepareObservationEntries(files, inflateRaw){
       skipped.push({ name: f.name, reason: `읽기 실패: ${e.message}` });
       continue;
     }
-    const norm = normalizeObservationText(text);
+    const norm = normalizeObservationText(text, sec);
     const lines = norm.text.split(/\r?\n/).map(l => l.trim());
     const head = lines.find(l => l.startsWith('#')) || '';
     const data = lines.filter(l => /^\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}/.test(l) && isUsableAwsLine(l));
@@ -265,7 +274,7 @@ async function prepareObservationEntries(files, inflateRaw){
     list.forEach(({ file, head, data }) => {
       const fresh = data.filter(l => {
         const [t, site] = l.split(',');
-        const key = `${site}|${Math.floor(lineMs(t) / 10000)}`; // 10초 단위로 같은 시각 판정
+        const key = `${site}|${Math.floor(lineMs(t) / (sec * 1000))}`; // 화면용 10초, 분석용 1초 단위로 같은 시각 판정
         if(seen.has(key)) return false;
         seen.add(key);
         return true;
