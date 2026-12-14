@@ -225,26 +225,22 @@ async function xlsxToCsv(buffer, inflateRaw){
 
 // ---- 관측파일 묶음 -> 내장자료 항목 ----
 // files: [{ name, target, data(ArrayBuffer|Uint8Array) }]
-// 1) 같은 날 aws 파일이 있으면 real(초 단위 원시) 파일은 건너뜀 - 같은 주행을 두 번 세지 않기 위해
+// 1) 같은 날 real(초 단위 원시) 파일이 있으면 aws(1분) 파일은 건너뜀 - 같은 주행을 두 번 세지 않고 더 촘촘한 자료를 쓰기 위해
 // 2) xlsx·다른 열 형식은 AWS 형식으로 변환
 // 3) 누적 덤프처럼 같은 시각이 여러 파일에 있으면 한 번만 (큰 파일부터 채택)
 // 4) 15분 넘게 끊기면 다른 주행으로 나눔 (일출전/일출후 등)
 const TRIP_GAP_MIN = 15;
 const MIN_TRIP_ROWS = 10;
-// opts.preferReal: 분석용 — 같은 날 real(1초) 파일이 있으면 aws(1분) 파일을 건너뛰고, 초 단위 자료를 줄이지 않는다
+// 같은 날 real(1초) 파일이 있으면 aws(1분) 파일은 건너뛴다(같은 주행이고, 1분 자료도 끊긴 구간이 같아 메울 것이 없음).
+// opts.preferReal: 분석용 — 초 단위 자료를 줄이지 않는다(화면용은 10초 대표값)
 async function prepareObservationEntries(files, inflateRaw, opts = {}){
   const preferReal = !!opts.preferReal, sec = preferReal ? 1 : RESAMPLE_SEC;
   const skipped = [];
   const realKeys = new Set(files.map(f => `${f.target}::${f.name.replace(/_real_/i, '_@_')}`).filter(k => k.includes('_@_')));
-  const awsKeys = new Set(files.map(f => `${f.target}::${f.name.replace(/_aws_/i, '_@_')}`).filter(k => k.includes('_@_')));
   const parsed = [];
   for(const f of files){
-    if(preferReal && /_aws_/i.test(f.name) && realKeys.has(`${f.target}::${f.name.replace(/_aws_/i, '_@_')}`)){
-      skipped.push({ name: f.name, reason: '같은 날 1초(real) 파일이 있어 분석에는 그것을 씀' });
-      continue;
-    }
-    if(!preferReal && /_real_/i.test(f.name) && awsKeys.has(`${f.target}::${f.name.replace(/_real_/i, '_@_')}`)){
-      skipped.push({ name: f.name, reason: '같은 날 aws 파일이 있어 건너뜀(real은 같은 주행의 초 단위 원시자료)' });
+    if(/_aws_/i.test(f.name) && realKeys.has(`${f.target}::${f.name.replace(/_aws_/i, '_@_')}`)){
+      skipped.push({ name: f.name, reason: '같은 날 1초(real) 파일이 있어 그것을 씀' });
       continue;
     }
     let text;
@@ -257,7 +253,8 @@ async function prepareObservationEntries(files, inflateRaw, opts = {}){
     const norm = normalizeObservationText(text, sec);
     const lines = norm.text.split(/\r?\n/).map(l => l.trim());
     const head = lines.find(l => l.startsWith('#')) || '';
-    const data = lines.filter(l => /^\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}/.test(l) && isUsableAwsLine(l));
+    let data = lines.filter(l => /^\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}/.test(l) && isUsableAwsLine(l));
+    data = cleanDenseLines(data, sec);
     if(!data.length){
       skipped.push({ name: f.name, reason: '위치·노면온도가 있는 관측 행이 없음(고정 관측소 자료이거나 지원하지 않는 형식)' });
       continue;
@@ -307,6 +304,77 @@ async function prepareObservationEntries(files, inflateRaw, opts = {}){
     });
   });
   return { entries, skipped };
+}
+
+// ---- 1초 자료 결측·이상값 정리 ----
+// 1) 위치(0·빈칸)·노면온도가 없거나 범위를 벗어난 행은 버린다
+// 2) 위·경도 정수부 자리올림이 늦게 적힌 행(순간 100km 이동)은 정수부를 ±1 고쳐 살리고, 고쳐도 안 되는 튀는 위치는 버린다
+// 3) 노면온도가 앞뒤 2초 중앙값과 1.5℃ 넘게 다른 한두 건짜리 튐은 중앙값으로 바꾼다(그늘·교량처럼 계속되는 변화는 그대로 남음)
+// 4) sec초마다 하나로 묶는다: 위치는 가운데 행, 노면온도는 중앙값, 기온·습도는 평균
+// 오래 끊긴 구간(차량 정차·기록 중단)은 메우지 않는다 — 지도·통계에서 선을 끊어 없는 값을 지어내지 않는다
+const DENSE_MAX_KMH = 200, SPIKE_C = 1.5;
+function cleanDenseLines(lines, sec){
+  const geo = (a, b) => { const t = Math.PI / 180; return 6371 * Math.hypot((b.lat - a.lat) * t, (b.lon - a.lon) * t * Math.cos(a.lat * t)); };
+  let rows = lines.map(l => {
+    const p = l.split(',');
+    return { p, ms: lineMs(p[0]), lat: +p[8] + +p[9] / 10000, lon: +p[10] + +p[11] / 10000, road: parseFloat(p[14]) };
+  }).filter(r => isFinite(r.ms) && r.lat >= 30 && r.lat <= 40 && r.lon >= 120 && r.lon <= 135 && isFinite(r.road) && r.road > -40 && r.road < 70);
+  rows.sort((a, b) => a.ms - b.ms);
+  if(rows.length < 10) return rows.map(r => r.p.join(','));
+  const gaps = rows.slice(1).map((r, i) => r.ms - rows[i].ms).sort((a, b) => a - b);
+  if(gaps[gaps.length >> 1] > 30000) return rows.map(r => r.p.join(',')); // 1분 자료는 그대로(범위 밖 행만 제거)
+
+  // 위치 튐 정리
+  const kept = [];
+  let dropRun = 0;
+  rows.forEach(r => {
+    const prev = kept[kept.length - 1];
+    if(!prev){ kept.push(r); return; }
+    const h = Math.max(Math.abs(r.ms - prev.ms) / 3600000, 1 / 3600);
+    if(geo(prev, r) / h <= DENSE_MAX_KMH || r.ms - prev.ms > 300000 || dropRun >= 5){ kept.push(r); dropRun = 0; return; }
+    let fix = null;
+    [-1, 0, 1].forEach(a => [-1, 0, 1].forEach(b => {
+      if(!a && !b) return;
+      const c = { lat: r.lat + a, lon: r.lon + b };
+      if(geo(prev, c) / h <= DENSE_MAX_KMH && (!fix || geo(prev, c) < geo(prev, fix))) fix = c;
+    }));
+    if(fix){
+      r.lat = fix.lat; r.lon = fix.lon;
+      const li = Math.floor(r.lat + 1e-9), oi = Math.floor(r.lon + 1e-9);
+      r.p[8] = String(li); r.p[9] = String(Math.round((r.lat - li) * 10000));
+      r.p[10] = String(oi); r.p[11] = String(Math.round((r.lon - oi) * 10000));
+      kept.push(r); dropRun = 0; return;
+    }
+    dropRun++;
+  });
+  rows = kept;
+
+  // 노면온도 한두 건짜리 튐
+  const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
+  const road = rows.map((r, i) => {
+    const win = rows.slice(Math.max(0, i - 2), i + 3).filter(o => Math.abs(o.ms - r.ms) <= 3000).map(o => o.road);
+    const m = win.length >= 3 ? med(win) : r.road;
+    return Math.abs(r.road - m) > SPIKE_C ? m : r.road;
+  });
+  rows.forEach((r, i) => { r.road = road[i]; });
+
+  // sec초 대표값
+  const out = [];
+  let i = 0;
+  while(i < rows.length){
+    const key = Math.floor(rows[i].ms / (sec * 1000));
+    let j = i;
+    while(j < rows.length && Math.floor(rows[j].ms / (sec * 1000)) === key) j++;
+    const g = rows.slice(i, j), c = g[g.length >> 1], p = c.p.slice(0, 21); // 21열 이후(팬속도·센서상태 등)는 화면·분석에 쓰지 않음
+    p[14] = String(Math.round(med(g.map(o => o.road)) * 10) / 10);
+    [2, 3].forEach(k => {
+      const v = g.map(o => parseFloat(o.p[k])).filter(isFinite);
+      if(v.length) p[k] = String(Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10);
+    });
+    out.push(p.join(','));
+    i = j;
+  }
+  return out;
 }
 
 function lineMs(t){
