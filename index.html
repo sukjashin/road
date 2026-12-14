@@ -107,6 +107,7 @@ a{color:var(--ice)}
 .z-far .aws-tag.has-vis.vg-ok-w b{background:#2dd4bf}
 .z-far .aws-tag i{display:none}
 .legend .aws-only{display:none}
+.legend [hidden]{display:none}
 .legend.aws-on .aws-only{display:flex}
 .legend i.dot{width:7px;height:7px;border-radius:50%;margin:0 5px}
 .legend i.dia{width:7px;height:7px;border-radius:1px;transform:rotate(45deg);margin:0 5px}
@@ -653,6 +654,14 @@ function routeNet(){
     n.fc = d.length ? d.filter(v => v > D.criteria.danger && v <= D.criteria.caution).length / d.length : 0;
     n.sev = !d.length ? 'none' : d.filter(v => v <= D.criteria.danger).length / d.length >= .5 ? 'danger'
       : d.filter(v => v <= D.criteria.caution).length / d.length >= .5 ? 'caution' : 'safe'; });
+  // 1분 자료는 점 사이가 약 1km라 새벽 값이 300m 칸 셋 중 하나에만 찍힌다. 낮 1초 자료가 그 사이 칸을 채우면
+  // 경로가 '새벽 관측 없음' 칸으로만 지나가므로, 새벽 값이 없는 칸은 0.7km 안의 가장 가까운 새벽 칸 값을 빌려 쓴다
+  const dawnCell = new Map();
+  nodes.forEach(n => { if(n.dawn.length){ const c = Math.floor(n.lat / .01) + ',' + Math.floor(n.lon / .01); (dawnCell.get(c) || dawnCell.set(c, []).get(c)).push(n); } });
+  nodes.forEach(n => { if(n.dawn.length) return;
+    const cy = Math.floor(n.lat / .01), cx = Math.floor(n.lon / .01); let best = null, bd = .7;
+    for(let dy = -1; dy <= 1; dy++) for(let dx = -1; dx <= 1; dx++) (dawnCell.get((cy + dy) + ',' + (cx + dx)) || []).forEach(m => { const d = km(n.lat, n.lon, m.lat, m.lon); if(d < bd){ bd = d; best = m; } });
+    if(best){ n.fd = best.fd; n.fc = best.fc; n.sev = best.sev; best.days.forEach(x => n.days.add(x)); } });
   // 관측이 끊긴 곳(3km 이내)은 이어 준다 — 서로 다른 날 달린 경로를 하나의 도로망으로
   const keys = [...nodes.keys()], comp = new Map();
   const label = () => { comp.clear(); let id = 0; keys.forEach(k => { if(comp.has(k)) return; const st = [k]; comp.set(k, id);
@@ -735,17 +744,18 @@ function analyzeRoute(){
   const hots = D.hotspots.filter(h => near(h.lat, h.lon, 1));
   const aws = (awsData.length ? awsData : []).filter(s => s.temp != null && obsAge(s.time) <= STALE_T && near(s.lat, s.lon, 3));
   const coldAws = aws.filter(s => s.temp <= 0).length, fogAws = aws.filter(s => s.vis != null && s.vis < 1000).length;
-  const obsKm = total - seg.none, pctOf = v => obsKm ? Math.round(v / obsKm * 100) : 0;
+  // 새벽 관측 구간이 3km도 안 되면 비율이 0km인데 100%처럼 나오므로 비율 대신 '—'로 보여 준다
+  const obsKm = total - seg.none, thin = obsKm < 3, pctOf = v => obsKm ? Math.round(v / obsKm * 100) : 0;
   map.fitBounds(L.latLngBounds(pts.map(n => [n.lat, n.lon])), { padding: [40, 40] });
   res.innerHTML = `
     <div class="big">
       <div><b class="num">${Math.round(total)}km</b><small>관측 경로 기준 거리</small></div>
-      <div><b class="d num">${pctOf(seg.danger)}%</b><small>새벽 결빙 위험 (${Math.round(seg.danger)}km)</small></div>
+      <div><b class="d num">${thin ? '—' : pctOf(seg.danger) + '%'}</b><small>${thin ? '새벽 관측 거의 없음' : `새벽 결빙 위험 (${Math.round(seg.danger)}km)`}</small></div>
       <div><b class="d num">${minT ? T(minT.t) : '—'}</b><small>최저 노면온도</small></div>
     </div>
-    <div class="route-bar" aria-label="구간 비율: 위험 ${pctOf(seg.danger)}%, 주의 ${pctOf(seg.caution)}%, 안전 ${pctOf(seg.safe)}%">
+    ${thin ? '' : `<div class="route-bar" aria-label="구간 비율: 위험 ${pctOf(seg.danger)}%, 주의 ${pctOf(seg.caution)}%, 안전 ${pctOf(seg.safe)}%">
       <i style="width:${pctOf(seg.danger)}%;background:${SEV_COLOR.danger}"></i><i style="width:${pctOf(seg.caution)}%;background:${SEV_COLOR.caution}"></i><i style="width:${pctOf(seg.safe)}%;background:${SEV_COLOR.safe}"></i>
-    </div>
+    </div>`}
     <ul>
       <li><b>${esc(fn)} → ${esc(tn)}</b> 새벽(4~8시) 관측 ${dawnDays.size}일: 위험 ${Math.round(seg.danger)}km · 주의 ${Math.round(seg.caution)}km · 안전 ${Math.round(seg.safe)}km${seg.none > 1 ? ` · 새벽 관측 없음 ${Math.round(seg.none)}km` : ''}${dawnDays.size && dawnDays.size < 3 ? ' <span style="color:var(--muted)">(관측일이 적어 참고용)</span>' : ''}</li>
       ${minT ? `<li>가장 차가웠던 노면: ${T(minT.t)} (${fd(minT.date)} ${esc(minT.hm)})</li>` : ''}
