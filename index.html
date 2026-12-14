@@ -1207,13 +1207,15 @@ let wrnCache = null;
 // 기상청 서버 특보자료(api3.jsp): 발표·해제 이력 → 구역·종류별 마지막 기록이 해제(3)가 아니면 발효 중
 const WRN_CODE = { W: '강풍', R: '호우', C: '한파', D: '건조', O: '해일', N: '지진해일', V: '풍랑', T: '태풍', S: '대설', Y: '황사', H: '폭염', F: '안개' };
 const WRN_LVL = { 1: '예비', 2: '주의', 3: '경보' };
+// 길이 지나지 않는 섬 구역 — 이름만 쓴다(경로 판정에는 넣지 않음). 모르는 코드는 '전남광주' 전체처럼 보이지 않게 '전남 일부 지역'으로
+const WRN_EXTRA = { L11816: '신안', L11825: '흑산도.홍도' };
 function parseWrnHistory(text){
   const last = new Map();
   text.split(/\r?\n/).filter(l => /^\d{12},/.test(l.trim())).map(l => l.trim().replace(/=\s*$/, '').split(',').map(x => x.trim()))
     .sort((a, b) => (a[2] + a[0]).localeCompare(b[2] + b[0]))
     .forEach(([tmFc, tmEf, tmIn, stn, reg, wrn, lvl, cmd]) => last.set(reg + wrn, { reg, tmFc, tmEf, wrn: WRN_CODE[wrn] || wrn, lvl: WRN_LVL[lvl] || lvl, cmd }));
   return [...last.values()].filter(w => w.cmd !== '3' && /^L118/.test(w.reg))
-    .map(w => ({ ...w, cmd: '발표', ed: '', name: (WRN_AREAS.find(a => a[0] === w.reg.slice(0, 6)) || [, w.reg === 'L1182500' ? '흑산도.홍도' : '전남광주'])[1] }));
+    .map(w => ({ ...w, cmd: '발표', ed: '', name: (WRN_AREAS.find(a => a[0] === w.reg.slice(0, 6)) || [, WRN_EXTRA[w.reg.slice(0, 6)] || '전남 일부 지역'])[1] }));
 }
 async function loadWarnings(){
   if(wrnCache && Date.now() - wrnCache.at < 5 * 60000) return wrnCache.items;
