@@ -267,6 +267,15 @@ a{color:var(--ice)}
 .home-hist{font-size:14px;color:rgba(255,255,255,.92);padding:10px 12px;border-radius:12px;background:var(--glass);border:1px solid var(--glass-line)}
 .home-q{margin:0;font-size:19px;font-weight:800;letter-spacing:-.02em;color:#fff}
 .home-trip{display:flex;flex-direction:column;gap:8px}
+.home-today{padding:12px 14px;border-radius:18px;background:var(--glass);border:1px solid var(--glass-line);backdrop-filter:blur(10px);box-shadow:0 4px 18px rgba(0,0,0,.18);color:#fff}
+.ht-top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:16px;font-weight:800}
+.ht-top .ht-place{font-size:14px;font-weight:700;color:rgba(255,255,255,.85)}
+.ht-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin-top:10px}
+.ht-row>div{padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.08);min-width:0}
+.ht-row small{display:block;font-size:12px;color:rgba(255,255,255,.82);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ht-row b{display:block;margin:3px 0 2px;font-size:16px;font-weight:800;line-height:1.3;word-break:keep-all}
+.ht-upd{margin:10px 0 0;font-size:12px;color:rgba(255,255,255,.8)}
+.ht-upd b{color:#fff}
 .trip-row{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center}
 .trip-row2{display:grid;grid-template-columns:1fr auto;gap:6px}
 .home-trip select{min-width:0;height:44px;padding:0 10px;border-radius:12px;border:1px solid var(--glass-line);background:var(--glass);color:#fff;font:inherit;font-size:15px;font-weight:800}
@@ -388,6 +397,11 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
 
 <section class="view" id="homeView" aria-label="홈">
   <div class="view-in">
+    <div class="home-today" id="homeToday" aria-live="polite">
+      <div class="ht-top"><span id="htDate">오늘 날씨</span><span class="ht-place" id="htPlace"></span></div>
+      <div class="ht-row" id="htRow"><div><small>날씨</small><b>받는 중…</b></div></div>
+      <p class="ht-upd" id="htUpd">갱신 확인 중…</p>
+    </div>
     <h2 class="home-q">언제, 어디로 가세요?</h2>
     <div class="home-trip">
       <div class="trip-row">
@@ -1108,7 +1122,7 @@ function ensureObs(){
     try {
       if(CFG.awsUrl){
         const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 40000);
-        awsData = await fetchObs(ctl.signal).finally(() => clearTimeout(timer)); awsAt = Date.now();
+        awsData = await fetchObs(ctl.signal).finally(() => clearTimeout(timer)); awsAt = Date.now(); stamp();
       } else if(DEMO){ awsData = demoAws(); awsAt = Date.now(); }
       return awsData.length > 0;
     } catch(e){ return awsData.length > 0; }   // 새로 받기 실패 → 이전 자료가 있으면 그대로(오래되면 아래에서 '지연' 표시)
@@ -1161,13 +1175,22 @@ const FCST_REGS = [
   ['21F20801', '목포', 34.812, 126.392], ['21F20802', '영암', 34.800, 126.697], ['21F20803', '신안', 34.833, 126.351], ['21F20804', '무안', 34.990, 126.481]
 ];
 let regFcstCache = null;
+// 단기예보(api4) 한 번 받아 30분 동안 쓴다: 구역·발효시각별 기온(TA)·강수확률(ST)·하늘(SKY)·강수형태(PREP), 발표시각(TM_FC)
+async function loadRegFcst(){
+  if(!regFcstCache || Date.now() - regFcstCache.at > 30 * 60000){
+    const t = await obsText(CFG.fcstRegUrl), ta = {}, wx = {}; let fcAt = '';
+    t.split(/\r?\n/).forEach(l => { const c = l.trim().split(/\s+/); if(/^[0-9A-Z]{8}$/.test(c[0]) && /^\d{12}$/.test(c[2])){
+      const v = +c[12], ok = !isNaN(v) && v > -50, sky = +String(c[14] || '').replace(/\D/g, ''), pop = +c[13];
+      if(ok) (ta[c[0]] ||= {})[c[2]] = v;
+      (wx[c[0]] ||= {})[c[2]] = { ta: ok ? v : null, pop: pop >= 0 && pop <= 100 ? pop : null, sky: sky >= 1 && sky <= 4 ? sky : null, pty: +c[15] >= 0 && +c[15] <= 4 ? +c[15] : 0 };
+      if(/^\d{12}$/.test(c[1]) && c[1] > fcAt) fcAt = c[1]; } });
+    regFcstCache = { at: Date.now(), ta, wx, fcAt };
+  }
+  return regFcstCache;
+}
 async function regionForecast(pts, when){
   try {
-    if(!regFcstCache || Date.now() - regFcstCache.at > 30 * 60000){
-      const t = await obsText(CFG.fcstRegUrl), ta = {};
-      t.split(/\r?\n/).forEach(l => { const c = l.trim().split(/\s+/); if(/^[0-9A-Z]{8}$/.test(c[0]) && /^\d{12}$/.test(c[2])){ const v = +c[12]; if(!isNaN(v) && v > -50) (ta[c[0]] ||= {})[c[2]] = v; } });
-      regFcstCache = { at: Date.now(), ta };
-    }
+    await loadRegFcst();
     // 밤(12시 이후) 출발 → 다음 날 아침 최저, 아침(12시 전) 출발 → 그날 아침 최저
     const d = new Date(when); if(d.getHours() >= 12) d.setDate(d.getDate() + 1);
     const key = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}0000`;
@@ -1176,6 +1199,48 @@ async function regionForecast(pts, when){
     const temps = [...regs].map(r => regFcstCache.ta[r]?.[key]).filter(v => v != null);
     return temps.length ? Math.min(...temps) : null;
   } catch(e){ return null; }
+}
+/* ---------- 오늘 날씨: 출발지의 오전·오후(15시 넘으면 내일 오전도) 하늘·강수, 최저·최고, 지금 기온 ---------- */
+const ymd = d => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+const SKY_TX = { 1: '맑음', 2: '구름조금', 3: '구름많음', 4: '흐림' }, SKY_IC = { 1: '☀️', 2: '🌤', 3: '⛅', 4: '☁️' };
+const PTY_TX = { 1: '비', 2: '비/눈', 3: '눈', 4: '소나기' }, PTY_IC = { 1: '🌧', 2: '🌨', 3: '❄️', 4: '🌦' };
+const wxText = (sky, pty) => pty ? (sky === 4 ? '흐리고 ' : sky === 3 ? '구름많고 ' : '') + PTY_TX[pty] : SKY_TX[sky] || '';
+const wxIcon = (sky, pty) => pty ? PTY_IC[pty] : SKY_IC[sky] || '';
+const degTxt = v => v == null ? '—' : `${v < 0 ? '−' : ''}${Math.abs(Math.round(v))}℃`;
+async function todayForecast(lat, lon){
+  const now = new Date(), tom = new Date(now.getTime() + 864e5), wantTom = now.getHours() >= 15;
+  if(CFG.fcstRegUrl){
+    const c = await loadRegFcst();
+    let reg = null, bd = 1e9; FCST_REGS.forEach(r => { const k = km(lat, lon, r[2], r[3]); if(k < bd){ bd = k; reg = r; } });
+    const w = c.wx[reg[0]] || {}, slots = [[ymd(now) + '0000', '오전', '최저'], [ymd(now) + '1200', '오후', '최고']];
+    if(wantTom) slots.push([ymd(tom) + '0000', '내일 오전', '최저']);
+    const periods = slots.filter(([k]) => w[k] && w[k].sky).map(([k, label, tl]) => ({ label, tl, ...w[k] }));
+    return { place: reg[1], periods, issued: c.fcAt ? `${+c.fcAt.slice(8, 10)}시 발표` : '' };
+  }
+  if(!CFG.fcstUrl) return null;
+  const g = toGrid(lat, lon), j = await getJSON(`${CFG.fcstUrl.replace(/\/+$/, '')}/vfcst?g=${g}`), rows = Array.isArray(j[g]) ? j[g] : [];
+  const win = (day, h0, h1) => rows.filter(r => String(r.time).slice(0, 10) === `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6, 8)}` && +String(r.time).slice(11, 13) >= h0 && +String(r.time).slice(11, 13) <= h1);
+  const agg = (list, label, tl, pick) => { if(!list.length) return null; const sk = list.map(r => r.sky).filter(v => v != null);
+    return { label, tl, sky: sk.length ? Math.max(...sk) : null, pty: Math.max(0, ...list.map(r => r.pty || 0)), pop: Math.max(...list.map(r => r.pop ?? -1)) >= 0 ? Math.max(...list.map(r => r.pop ?? -1)) : null, ta: pick(list.map(r => r.t).filter(v => v != null)) }; };
+  const lo = a => a.length ? Math.min(...a) : null, hi = a => a.length ? Math.max(...a) : null;
+  const periods = [agg(win(ymd(now), 3, 11), '오전', '최저', lo), agg(win(ymd(now), 12, 17), '오후', '최고', hi)];
+  if(wantTom) periods.push(agg(win(ymd(tom), 3, 11), '내일 오전', '최저', lo));
+  return { place: '', periods: periods.filter(p => p && p.sky), issued: '' };
+}
+async function renderToday(fi){
+  const [pn, la, lo] = ROUTE_PLACES[fi], d = new Date();
+  $('#htDate').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 (${'일월화수목금토'[d.getDay()]}) 오늘 날씨`;
+  let f = null; try { f = await todayForecast(la, lo); } catch(e){}
+  const fresh = awsData.filter(s => s.temp != null && obsAge(s.time) <= STALE_T);
+  const near = fresh.map(s => ({ s, k: km(la, lo, s.lat, s.lon) })).filter(x => x.k < 20).sort((a, b) => a.k - b.k)[0];
+  const obsAt = awsData.filter(s => s.temp != null).reduce((m, s) => !m || String(s.time) > String(m) ? s.time : m, null), obsLate = obsAt && obsAge(obsAt) > STALE_T;
+  $('#htPlace').textContent = `${f && f.place ? f.place : pn} · 출발지 기준`;
+  const cells = (f ? f.periods : []).map(p => `<div><small>${esc(p.label)}${p.ta != null ? ` · ${p.tl} ${degTxt(p.ta)}` : ''}</small><b>${wxIcon(p.sky, p.pty)} ${esc(wxText(p.sky, p.pty))}</b><small>강수확률 ${p.pop != null ? p.pop + '%' : '—'}</small></div>`);
+  if(near) cells.push(`<div><small>지금 기온</small><b>${T(near.s.temp)}</b><small>${esc(near.s.name)} ${hm(near.s.time)}</small></div>`);
+  $('#htRow').innerHTML = cells.join('') || `<div><small>날씨</small><b>자료 없음</b><small>잠시 뒤 다시 받아요</small></div>`;
+  // 갱신 = 자료를 실제로 받은 시각(awsAt). 관측이 30분 넘게 늦으면 '지연'을 붙인다
+  const got = awsAt ? new Date(awsAt) : d, gotTx = `${String(got.getHours()).padStart(2, '0')}:${String(got.getMinutes()).padStart(2, '0')}`;
+  $('#htUpd').innerHTML = `🔄 <b>${gotTx} 갱신</b>` + [obsAt ? `기상청 관측 ${hm(obsAt)}${obsLate ? ' (지연)' : ''}` : '기상청 관측 받는 중', f && f.issued ? `예보 ${f.issued}` : ''].filter(Boolean).map(x => ' · ' + esc(x)).join('') + ' · 10분마다 자동 갱신';
 }
 async function routeForecast(pts, when){
   if(!when) return null;
@@ -1285,7 +1350,7 @@ async function renderHome(){
   const lv = $('#homeLevel'), sub = $('#homeSub');
   const setCard = (id, v, at, color) => { $(id).textContent = v; $(id).style.color = color || ''; $(id + 'At').textContent = at || ''; };
   $('#homeView').classList.remove('risk-danger', 'risk-caution');
-  if(fi === ti){ lv.className = 'home-level lv-none'; lv.textContent = '출발지와 도착지를 다르게 골라 주세요'; return; }
+  if(fi === ti){ renderToday(fi); lv.className = 'home-level lv-none'; lv.textContent = '출발지와 도착지를 다르게 골라 주세요'; return; }
   const st = routeStats(fi, ti);
   if(!st){ lv.className = 'home-level lv-none'; lv.textContent = '두 곳을 잇는 관측 도로가 없어요'; return; }
   $('#homeNavTitle').textContent = `🧭 내비로 길안내 (도착: ${tn})`;
@@ -1296,6 +1361,7 @@ async function renderHome(){
   loadWarnings().then(w => renderWarnings(w, st.pts));   // 특보는 오는 대로 바로 표시
   const [ok, fc, wrns] = await Promise.all([Promise.race([obsP, new Promise(r => setTimeout(() => r(null), 5000))]), routeForecast(st.pts, when), loadWarnings()]);
   if(ok === null) obsP.then(got => { if(got && !$('#homeView').hidden) renderHome(); });
+  renderToday(fi);
   // 받지 못했으면 3분 뒤 자동으로 다시 시도
   clearTimeout(renderHome.retry);
   if(ok === false || (fc == null && when)) renderHome.retry = setTimeout(() => { if(!$('#homeView').hidden) renderHome(); }, 3 * 60000);
