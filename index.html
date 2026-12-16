@@ -169,6 +169,23 @@ a{color:var(--ice)}
 .addr-list li button.to{background:#fdecec;border-color:#f6c4c5;color:#b42328}
 .addr-list li button.from{background:#e8f0fe;border-color:#c3d5fb;color:#1d4ed8}
 .addr-list li.msg{display:block;color:var(--muted);font-size:13px}
+.addr-list li.nav{display:block;background:#f6f9fd}
+.addr-list li.nav p{margin:0 0 6px;font-size:13px;color:var(--sub);word-break:keep-all}
+.addr-list li.nav .nav-btns{margin:0}
+.ice-ov{margin:6px 0 8px;padding:10px 10px 6px;border-radius:12px;background:#fff6f6;border:1px solid #f6c4c5}
+.ice-ov.ok{background:#effcf8;border-color:#b6eadc}
+.ice-ov h4{margin:0 0 6px;font-size:14px;font-weight:800;color:var(--ink)}
+.ice-ov h4 small{font-weight:600;font-size:11px;color:var(--muted);margin-left:4px}
+.ice-ov ol{list-style:none;margin:0;padding:0}
+.ice-ov li{margin:0 0 6px}
+.ice-ov button{display:flex;gap:8px;align-items:flex-start;width:100%;padding:8px;border:1px solid #f1d5d6;border-radius:10px;background:#fff;color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.ice-ov button i{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#e5484d;color:#fff;font-style:normal;font-size:12px;font-weight:800}
+.ice-ov button i.hot{background:#7c3aed}
+.ice-ov button span{flex:1;min-width:0;word-break:keep-all}
+.ice-ov button small{display:block;margin-top:2px;font-size:12px;color:var(--sub)}
+.ice-ov p{margin:2px 0 4px;font-size:12px;color:var(--muted)}
+.ice-pin{transform:translate(-50%,-50%);display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#e5484d;color:#fff;font-size:12px;font-weight:800;border:2px solid #fff;box-shadow:0 2px 6px rgba(19,36,63,.4)}
+.ice-pin.hot{background:#7c3aed}
 .addr-hint{margin:4px 2px 0;font-size:12px;color:var(--muted)}
 .route-go{width:100%;min-height:44px;margin-top:8px;border:0;border-radius:10px;background:var(--ice);color:#fff;font:inherit;font-weight:800;cursor:pointer}
 .route-res{margin-top:10px;font-size:14px;color:var(--sub)}
@@ -630,8 +647,17 @@ const ORDER = ['north', 'west', 'gwangju', 'east'];
 const SHORT = { north: '장성·담양', west: '나주·무안·목포', gwangju: '광주 도심·산단', east: '순천·여수·광양' };
 
 /* ---------- 내비 연동: 도착지를 운전자가 쓰는 내비로 넘긴다 (출발지는 내비가 현재 위치로 잡음) ---------- */
+function navSearchButtons(q){
+  const n = encodeURIComponent(q);
+  return `<div class="nav-btns">
+    <a class="nav-tmap" href="tmap://search?name=${n}">TMAP<small>검색·길안내</small></a>
+    <a class="nav-kakao" href="https://map.kakao.com/link/search/${n}" target="_blank" rel="noopener">카카오맵<small>검색·길안내</small></a>
+    <a class="nav-naver" href="nmap://search?query=${n}&appname=road-murex.vercel.app">네이버지도<small>검색·길안내</small></a>
+  </div>`;
+}
 function navButtons(ti){
-  const [name, lat, lon] = ROUTE_PLACES[ti], n = encodeURIComponent(name);
+  const [name, lat, lon, query] = ROUTE_PLACES[ti], n = encodeURIComponent(name);
+  if(query) return `<p class="nav-note" style="margin:0 0 6px">‘${esc(query)}’을(를) 내비에서 검색합니다. 검색 결과에서 정확한 곳을 골라 길안내를 시작하세요.</p>` + navSearchButtons(query);
   return `<div class="nav-btns">
     <a class="nav-tmap" href="tmap://route?goalname=${n}&goalx=${lon}&goaly=${lat}">TMAP<small>앱 열기</small></a>
     <a class="nav-kakao" href="https://map.kakao.com/link/to/${n},${lat},${lon}" target="_blank" rel="noopener">카카오맵<small>길안내</small></a>
@@ -653,7 +679,7 @@ const ROUTE_PLACES = [
 /* 주소 검색으로 고른 곳은 ROUTE_PLACES 뒤에 붙이고 이 휴대폰에 기억해 둔다 (최대 12곳) */
 const BASE_PLACES = ROUTE_PLACES.length, MAX_CUSTOM = 12;
 try { (JSON.parse(localStorage.getItem('roadmap-places') || '[]') || []).slice(-MAX_CUSTOM).forEach(p => {
-  if(Array.isArray(p) && typeof p[0] === 'string' && isFinite(p[1]) && isFinite(p[2]) && p[1] > 33 && p[1] < 36 && p[2] > 125 && p[2] < 128) ROUTE_PLACES.push([p[0].slice(0, 40), +p[1], +p[2]]);
+  if(Array.isArray(p) && typeof p[0] === 'string' && isFinite(p[1]) && isFinite(p[2]) && p[1] > 33 && p[1] < 36 && p[2] > 125 && p[2] < 128) ROUTE_PLACES.push([p[0].slice(0, 60), +p[1], +p[2], typeof p[3] === 'string' ? p[3].slice(0, 60) : null]);
 }); } catch(e) {}
 const PLACE_SELECTS = ['#routeFrom', '#routeTo', '#tripFrom', '#tripTo'];
 function placeOption(sel, i){
@@ -663,9 +689,9 @@ function placeOption(sel, i){
   g.appendChild(o);
 }
 function fillPlaces(sel){ ROUTE_PLACES.forEach((_, i) => placeOption(sel, i)); }
-function addPlace(label, lat, lon){
+function addPlace(label, lat, lon, query){
   const have = ROUTE_PLACES.findIndex(p => p[0] === label); if(have >= 0) return have;
-  ROUTE_PLACES.push([label, lat, lon]); const i = ROUTE_PLACES.length - 1;
+  ROUTE_PLACES.push([label, lat, lon, query || null]); const i = ROUTE_PLACES.length - 1;
   PLACE_SELECTS.forEach(s => placeOption(s, i));
   try { localStorage.setItem('roadmap-places', JSON.stringify(ROUTE_PLACES.slice(BASE_PLACES).slice(-MAX_CUSTOM))); } catch(e) {}
   return i;
@@ -701,7 +727,7 @@ function routeNet(){
     });
   });
   nodes.forEach(n => { n.lat = n.la / n.n; n.lon = n.lo / n.n;
-    const d = n.dawn;
+    const d = n.dawn; n.dmin = d.length ? Math.min(...d) : null;
     // 비율로 계산: 같은 곳을 여러 날 달렸으면 그 중 위험·주의였던 날의 비율
     n.fd = d.length ? d.filter(v => v <= D.criteria.danger).length / d.length : 0;
     n.fc = d.length ? d.filter(v => v > D.criteria.danger && v <= D.criteria.caution).length / d.length : 0;
@@ -714,7 +740,7 @@ function routeNet(){
   nodes.forEach(n => { if(n.dawn.length) return;
     const cy = Math.floor(n.lat / .01), cx = Math.floor(n.lon / .01); let best = null, bd = .7;
     for(let dy = -1; dy <= 1; dy++) for(let dx = -1; dx <= 1; dx++) (dawnCell.get((cy + dy) + ',' + (cx + dx)) || []).forEach(m => { const d = km(n.lat, n.lon, m.lat, m.lon); if(d < bd){ bd = d; best = m; } });
-    if(best){ n.fd = best.fd; n.fc = best.fc; n.sev = best.sev; best.days.forEach(x => n.days.add(x)); } });
+    if(best){ n.fd = best.fd; n.fc = best.fc; n.sev = best.sev; n.dmin = best.dmin; best.days.forEach(x => n.days.add(x)); } });
   // 관측이 끊긴 곳(3km 이내)은 이어 준다 — 서로 다른 날 달린 경로를 하나의 도로망으로
   const keys = [...nodes.keys()], comp = new Map();
   const label = () => { comp.clear(); let id = 0; keys.forEach(k => { if(comp.has(k)) return; const st = [k]; comp.set(k, id);
@@ -810,6 +836,7 @@ function analyzeRoute(){
     L.polyline([[la, lo], [n.lat, n.lon]], { color: '#5b6b84', weight: 3, opacity: .8, dashArray: '4 8', interactive: false }).addTo(routeLayer);
     if(P.dist >= 5) far.push(`${esc(nm)}(약 ${Math.round(P.dist)}km)`);
   });
+  const ov = iceOverlaps(pts);
   // 경로 1km 안의 상습 결빙지점, 3km 안의 AWS 지점
   const near = (la, lo, r) => pts.some(n => km(la, lo, n.lat, n.lon) < r);
   const hots = D.hotspots.filter(h => near(h.lat, h.lon, 1));
@@ -824,6 +851,7 @@ function analyzeRoute(){
       <div><b class="d num">${thin ? '—' : pctOf(seg.danger) + '%'}</b><small>${thin ? '새벽 관측 거의 없음' : `새벽 결빙 위험 (${Math.round(seg.danger)}km)`}</small></div>
       <div><b class="d num">${minT ? T(minT.t) : '—'}</b><small>최저 노면온도</small></div>
     </div>
+    ${ov.html}
     ${thin ? '' : `<div class="route-bar" aria-label="구간 비율: 위험 ${pctOf(seg.danger)}%, 주의 ${pctOf(seg.caution)}%, 안전 ${pctOf(seg.safe)}%">
       <i style="width:${pctOf(seg.danger)}%;background:${SEV_COLOR.danger}"></i><i style="width:${pctOf(seg.caution)}%;background:${SEV_COLOR.caution}"></i><i style="width:${pctOf(seg.safe)}%;background:${SEV_COLOR.safe}"></i>
     </div>`}
@@ -831,7 +859,7 @@ function analyzeRoute(){
       <li><b>${esc(fn)} → ${esc(tn)}</b> 새벽(4~8시) 관측 ${dawnDays.size}일: 위험 ${Math.round(seg.danger)}km · 주의 ${Math.round(seg.caution)}km · 안전 ${Math.round(seg.safe)}km${seg.none > 1 ? ` · 새벽 관측 없음 ${Math.round(seg.none)}km` : ''}${dawnDays.size && dawnDays.size < 3 ? ' <span style="color:var(--muted)">(관측일이 적어 참고용)</span>' : ''}</li>
       ${far.length ? `<li>📍 ${far.join(', ')}은 관측차량이 달린 도로에서 떨어져 있어, 가장 가까운 관측 도로부터 분석했습니다.</li>` : ''}
       ${minT ? `<li>가장 차가웠던 노면: ${T(minT.t)} (${fd(minT.date)} ${esc(minT.hm)})</li>` : ''}
-      <li>경로 1km 안 상습 결빙지점: <b>${hots.length}곳</b>${hots.length ? ' — ' + hots.slice(0, 3).map(h => esc(h.label)).join(', ') + (hots.length > 3 ? ' 등' : '') : ''}</li>
+      ${hots.length ? '' : '<li>경로 1km 안 상습 결빙지점: 없음</li>'}
       ${aws.length ? `<li>경로 주변 관측소 ${aws.length}곳: 지금 영하 ${coldAws}곳${fogAws ? ` · 안개 ${fogAws}곳` : ''}</li>` : `<li>🌡 기온·안개를 켜면 경로 주변 지금 날씨도 함께 봅니다.</li>`}
     </ul>
     <p class="note" style="margin-top:8px">기상청 관측차량이 달린 도로로 찾은 참고 경로입니다. 회색 점선은 광주 시내 구간(관측 없음)으로, 내비 안내를 따르세요. 실제 길안내 경로와 다를 수 있습니다.</p>
@@ -840,8 +868,63 @@ function analyzeRoute(){
       <a href="https://www.weather.go.kr/w/special-report/overall.do" target="_blank" rel="noopener">⚠ 기상특보 보기</a>
       <a href="https://www.roadplus.co.kr" target="_blank" rel="noopener">🚚 로드플러스 교통정보</a>
     </div>`;
+  ov.bind(res);
   if(innerWidth >= 900 || $('#sheet').classList.contains('open')) res.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   else $('#sheetBody').scrollTop = 0;
+}
+/* 가는 길과 결빙구역이 겹치는 곳: 새벽 위험 구간(이어진 위험 칸 묶음)과 길 1km 안 상습 결빙지점을 출발지부터 순서대로 */
+function whereLabel(lat, lon){
+  if(typeof ADDR_PLACES === 'undefined') return '';
+  let best = null, bd = 1e9; ADDR_PLACES.forEach(p => { if(!p[2]) return; const d = km(lat, lon, p[3], p[4]); if(d < bd){ bd = d; best = p; } });
+  return best ? (best[0] === '광주' ? '광주 ' : '') + best[1] + ' ' + best[2] : '';
+}
+function iceOverlaps(pts){
+  const cum = [0]; for(let i = 1; i < pts.length; i++) cum[i] = cum[i - 1] + km(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon);
+  const zones = []; let z = null;
+  for(let i = 1; i < pts.length; i++){
+    const b = pts[i]; if(isVirt(pts[i - 1], b) || b.sev !== 'danger') continue;
+    if(z && cum[i - 1] - z.e <= 0.5) z.e = cum[i]; else zones.push(z = { s: cum[i - 1], e: cum[i], nodes: [], hots: [] });
+    z.nodes.push(b);
+  }
+  const idxNear = (la, lo) => { let bi = 0, bd = 1e9; pts.forEach((n, i) => { const d = km(la, lo, n.lat, n.lon); if(d < bd){ bd = d; bi = i; } }); return { i: bi, d: bd }; };
+  const items = zones.filter(z => z.e - z.s >= 0.3).map(z => ({ at: z.s, len: z.e - z.s, z, hots: [] }));
+  D.hotspots.forEach(h => { const { i, d } = idxNear(h.lat, h.lon); if(d >= 1) return; const at = cum[i];
+    const it = items.find(x => at >= x.at - 0.5 && at <= x.at + x.len + 0.5);
+    if(it) it.hots.push(h); else items.push({ at, len: 0, hots: [h], z: null }); });
+  items.sort((a, b) => a.at - b.at);
+  items.forEach(it => {
+    const ns = it.z ? it.z.nodes : [];
+    const mins = ns.map(n => n.dmin).filter(v => v != null).concat(it.hots.map(h => h.minRoad).filter(v => v != null));
+    it.min = mins.length ? Math.min(...mins) : null;
+    const c = it.hots[0] || ns[Math.floor(ns.length / 2)]; it.lat = c.lat; it.lon = c.lon;
+    it.days = Math.max(0, ...ns.map(n => n.days.size), ...it.hots.map(h => h.dangerDays || 0));
+    it.where = whereLabel(it.lat, it.lon);
+    // 긴 위험 구간은 시작~끝 동네를 함께 (예: 곡성군 옥과면 ~ 순천시 주암면)
+    if(it.len >= 3 && ns.length > 1){ const w1 = whereLabel(ns[0].lat, ns[0].lon), w2 = whereLabel(ns[ns.length - 1].lat, ns[ns.length - 1].lon);
+      if(w1 && w2 && w1 !== w2) it.where = `${w1} ~ ${w2.split(' ').slice(-1)[0]}`; }
+  });
+  const total = cum[cum.length - 1] || 0, SHOW = 10, marks = [];
+  items.forEach((it, k) => { const hot = it.hots.length > 0;
+    marks.push(L.marker([it.lat, it.lon], { zIndexOffset: 500, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="ice-pin${hot ? ' hot' : ''}">${k + 1}</div>` }) })
+      .bindPopup(`<b>${k + 1}. ${esc(it.where)}</b><br>출발 후 약 ${Math.round(it.at)}km${it.len >= .3 ? ` · 위험 구간 ${it.len.toFixed(1)}km` : ''}${it.min != null ? `<br>새벽 최저 노면 ${T(it.min)}` : ''}${hot ? `<br>★ 상습 결빙지점: ${it.hots.map(h => esc(h.label)).join(', ')}` : ''}`).addTo(routeLayer)); });
+  const li = (it, k) => `<li><button type="button" data-ov="${k}"><i class="${it.hots.length ? 'hot' : ''}">${k + 1}</i><span><b>출발 후 ${Math.round(it.at)}km · ${esc(it.where || '구간')}</b><small>${[
+      it.len >= .3 ? `새벽 결빙 위험 구간 ${it.len.toFixed(1)}km` : '상습 결빙지점 근처',
+      it.min != null ? `새벽 최저 노면 ${T(it.min)}` : '',
+      it.hots.length ? `★ 상습 결빙 (${it.hots.map(h => h.dangerDays + '일').join('·')} 위험)` : '',
+      it.days && !it.hots.length ? `관측 ${it.days}일` : ''].filter(Boolean).join(' · ')}</small></span></button></li>`;
+  const html = items.length
+    ? `<div class="ice-ov"><h4>🧊 가는 길 결빙구역 겹침 ${items.length}곳<small>출발지부터 순서대로 · 누르면 지도에서 보기</small></h4>
+        <ol>${items.slice(0, SHOW).map(li).join('')}</ol>
+        ${items.length > SHOW ? `<p>외 ${items.length - SHOW}곳은 지도의 번호로 확인하세요.</p>` : ''}
+        <p>빨강 = 새벽(4~8시) 노면 −1℃ 이하가 잦았던 구간, 보라 = 여러 날 반복해서 얼었던 상습 결빙지점 · 전체 ${Math.round(total)}km</p></div>`
+    : `<div class="ice-ov ok"><h4>✅ 가는 길에 겹치는 결빙 위험 구간이 없어요</h4><p>관측차량의 새벽 기록 기준입니다. 다리 위·그늘진 곳은 늘 조심하세요.</p></div>`;
+  return { items, html, bind(root){
+    root.querySelectorAll('[data-ov]').forEach(b => b.addEventListener('click', () => {
+      const it = items[+b.dataset.ov], m = marks[+b.dataset.ov];
+      if(innerWidth < 900){ $('#sheet').classList.remove('open'); $('#grab').setAttribute('aria-expanded', 'false'); $('#grabHint').textContent = '당겨서 펼치기 ▲'; }
+      map.setView([it.lat, it.lon], 14); setTimeout(() => m.openPopup(), 300);
+    }));
+  } };
 }
 (function routeUi(){
   const f = $('#routeFrom'), t = $('#routeTo');
@@ -884,13 +967,14 @@ function addrSearch(q){
 }
 (function addrUi(){
   const q = $('#addrQ'), ul = $('#addrList'); if(!q) return;
-  let found = [];
+  let found = [], lastMiss = [];
   const show = () => {
     const v = q.value.trim(); if(!v){ ul.hidden = true; ul.innerHTML = ''; return; }
-    const r = addrSearch(v); found = r.list;
-    ul.innerHTML = found.length
-      ? (r.miss.length ? `<li class="msg">‘${esc(r.miss.join(' '))}’은(는) 몰라서 동네 단위로 찾았어요.</li>` : '') + found.map((e, i) => `<li><span>${esc(e.label)}${e.base ? '<small>기본 출발지</small>' : e.dong ? '' : '<small>시·군·구 중심</small>'}</span><button type="button" class="from" data-i="${i}" data-k="from" aria-label="${esc(e.label)} 출발지로">출발</button><button type="button" class="to" data-i="${i}" data-k="to" aria-label="${esc(e.label)} 도착지로">도착</button></li>`).join('')
-      : `<li class="msg">‘${esc(v)}’을(를) 찾지 못했어요. 시·군이나 읍·면·동 이름으로 찾아 주세요. (광주·전남만 가능)</li>`;
+    const r = addrSearch(v); found = r.list; lastMiss = r.miss;
+    const navRow = `<li class="nav"><p>🧭 <b>‘${esc(v)}’</b> 내비에서 바로 찾기 — 상호·건물·번지까지 정확히 찾습니다</p>${navSearchButtons(v)}</li>`;
+    ul.innerHTML = navRow + (found.length
+      ? (r.miss.length ? `<li class="msg">결빙 분석은 동네 기준이에요. 아래에서 동네를 골라 주세요. [도착]으로 고르면 내비 길안내는 ‘${esc(v)}’ 전체로 검색합니다.</li>` : '') + found.map((e, i) => `<li><span>${esc(e.label)}${e.base ? '<small>기본 출발지</small>' : e.dong ? '' : '<small>시·군·구 중심</small>'}</span><button type="button" class="from" data-i="${i}" data-k="from" aria-label="${esc(e.label)} 출발지로">출발</button><button type="button" class="to" data-i="${i}" data-k="to" aria-label="${esc(e.label)} 도착지로">도착</button></li>`).join('')
+      : `<li class="msg">결빙 분석할 동네를 찾지 못했어요. 시·군이나 읍·면·동 이름을 함께 넣어 주세요. (예: 광산구 ○○물류센터)</li>`);
     ul.hidden = false;
   };
   let tm = 0; q.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(show, 120); });
@@ -898,8 +982,11 @@ function addrSearch(q){
   ul.addEventListener('click', ev => {
     const b = ev.target.closest('button[data-i]'); if(!b) return;
     const e = found[+b.dataset.i]; if(!e) return;
-    const i = e.base ? ROUTE_PLACES.findIndex(p => p[0] === e.label) : addPlace(e.label, e.lat, e.lon);
-    const isTo = b.dataset.k === 'to';
+    const isTo = b.dataset.k === 'to', typed = q.value.trim();
+    // 상호·번지처럼 동네 이름 말고 더 적은 말이 있으면 그 말을 내비 검색어로 기억한다 (결빙 분석은 동네 기준)
+    const exact = isTo && typed && (/[0-9]/.test(typed) || lastMiss.length);
+    const i = exact ? addPlace(`${typed.slice(0, 40)} (${e.label})`, e.lat, e.lon, typed.slice(0, 60))
+      : e.base ? ROUTE_PLACES.findIndex(p => p[0] === e.label) : addPlace(e.label, e.lat, e.lon);
     $(isTo ? '#routeTo' : '#routeFrom').value = i;
     q.value = ''; show(); q.blur();
     const other = $(isTo ? '#routeFrom' : '#routeTo');
