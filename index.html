@@ -89,7 +89,7 @@ a{color:var(--ice)}
 .rw-tag.lv-none b{background:#94a3b8;color:#fff;font-size:11px}
 .rw-tag.fog b{border-radius:999px;background:#fff;color:#334155;border-color:#64748b}
 .rw-tag.fog.clear{transform:translate(-50%,-50%)}
-.rw-tag.fog.clear b{padding:0;width:20px;height:20px;display:grid;place-items:center;font-size:11px;border-width:1.5px;opacity:.9}
+.rw-tag.fog.clear b{padding:0;width:11px;height:11px;border-radius:50%;background:#94a3b8;border:2px solid #fff;box-shadow:0 0 0 1px rgba(51,65,85,.35)}
 .rw-tag.fog.v1 b{background:#e5484d;color:#fff;border-color:#fff}
 .rw-tag.fog.v2 b{background:#f5a524;color:#1f2937;border-color:#fff}
 .rw-tag.fog.v3 b{background:#fde68a;color:#1f2937;border-color:#fff}
@@ -905,7 +905,7 @@ function analyzeRoute(){
     if(!r){ rwLi.innerHTML = `🛣 경로 3km 안에 고속도로 노면 관측소가 없어요${rwData.length ? '' : ' (자료를 받지 못함)'}.`; return; }
     rwLi.innerHTML = `🛣 <b>지금 고속도로 노면 실측</b> ${r.on.length}곳 (${hm(r.lt)}): 가장 찬 곳 <b style="color:${RW_COLOR[rwLevel(r.cold)]}">${esc(r.cold.name)} ${T(r.cold.tr)}${r.cold.sfs ? ' · ' + (RW_SFS[r.cold.sfs] || '') : ''}</b>`
       + (r.bad.length ? ` · <b style="color:${RW_COLOR.danger}">결빙 위험 ${r.bad.length}곳</b>` : r.warn.length ? ` · <b style="color:#b45309">결빙 주의 ${r.warn.length}곳</b>` : ' · 결빙 걱정 없음')
-      + (r.fogs.length ? ` · <b style="color:#b45309">👁 안개 ${r.fogs.length}곳 (가장 짧은 ${visTxt(Math.min(...r.fogs.map(s => s.vs)))})</b>` : '');
+      + (r.fogs.length ? ` · <b style="color:#b45309">안개 ${r.fogs.length}곳 (가장 짧은 ${visTxt(Math.min(...r.fogs.map(s => s.vs)))})</b>` : '');
     r.on.forEach(s => L.marker([s.lat, s.lon], { zIndexOffset: 400, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="rw-tag lv-${rwLevel(s)}"><b class="num">${T(s.tr)}</b><i></i></div>` }) })
       .bindPopup(() => rwPopup(s), { maxWidth: 290 }).addTo(routeLayer));
   });
@@ -1282,7 +1282,7 @@ const rwVisCls = m => m == null ? '' : m < 200 ? 'v1' : m < 500 ? 'v2' : m < 100
 const rwVisTxt = m => m == null ? '' : m < 200 ? '짙은 안개' : m < 500 ? '안개' : m < 1000 ? '옅은 안개' : '안개 없음';
 function rwPopup(s){
   const where = s.out && s.area ? ` · ${esc(s.area)}` : '';
-  if(s.tr == null && s.fog) return `<div class="rw-pop"><h4>👁 ${esc(s.name)} <small style="font-weight:600;color:#64748b">${esc(s.road)}${where}</small></h4>
+  if(s.tr == null && s.fog) return `<div class="rw-pop"><h4>${esc(s.name)} 안개 관측소 <small style="font-weight:600;color:#64748b">${esc(s.road)}${where}</small></h4>
     <p><span class="big num">${s.vs == null ? '—' : visTxt(s.vs)}</span> 가시거리${s.vs != null ? ` <b>${rwVisTxt(s.vs)}</b>` : ''}</p>
     <p style="color:#64748b">안개 관측소예요. 가시거리만 재고, 노면온도는 재지 않아요.</p>
     ${obsAge(s.time) > STALE_T ? `<p class="warn" style="color:#b45309">${obsAgeTxt(s.time)} 전 자료예요 (전송 지연)</p>` : ''}
@@ -1302,8 +1302,8 @@ function drawRwis(){
     const old = obsAge(s.time) > STALE_T, lv = rwLevel(s), fogOnly = s.tr == null && s.fog;
     const html = fogOnly
       ? (s.vs != null && s.vs >= 1000   // 안개 없을 때는 작은 눈 표시만 (겹쳐서 지도가 복잡해지지 않게) — 숫자는 눌러서 확인
-        ? `<div class="rw-tag fog clear${old ? ' stale' : ''}"><b title="가시거리 ${visTxt(s.vs)}">👁</b></div>`
-        : `<div class="rw-tag fog ${rwVisCls(s.vs)}${old ? ' stale' : ''}"><b class="num">👁 ${s.vs == null ? '자료 없음' : visTxt(s.vs)}</b><i></i></div>`)
+        ? `<div class="rw-tag fog clear${old ? ' stale' : ''}"><b title="가시거리 ${visTxt(s.vs)}"></b></div>`
+        : `<div class="rw-tag fog ${rwVisCls(s.vs)}${old ? ' stale' : ''}"><b class="num">안개 ${s.vs == null ? '자료 없음' : visTxt(s.vs)}</b><i></i></div>`)
       : `<div class="rw-tag lv-${lv}${old ? ' stale' : ''}"><b class="num">${s.tr == null ? '자료 없음' : T(s.tr)}</b><i></i></div>`;
     L.marker([s.lat, s.lon], { icon: L.divIcon({ html, className: '', iconSize: [0, 0] }), title: `${s.name} 고속도로 노면 실측`, zIndexOffset: 300 })
       .bindPopup(() => rwPopup(s), { maxWidth: 290, autoPanPaddingTopLeft: L.point(10, 120) }).addTo(rwisLayer);
@@ -1682,7 +1682,7 @@ function renderHomeRwis(st, fi, ti){
     el.hidden = false; el.className = 'home-band' + (r.lv === 'danger' ? ' rw-danger' : '');
     el.innerHTML = `<span class="bi">🛣</span><span>이 길 고속도로 노면 지금 <b class="num">${T(r.cold.tr)}</b>${r.cold.sfs ? ` · ${RW_SFS[r.cold.sfs] || ''}` : ''}`
       + `${r.bad.length ? ` · <b>결빙 위험 ${r.bad.length}곳</b>` : r.warn.length ? ` · <b>결빙 주의 ${r.warn.length}곳</b>` : ''}`
-      + `${r.fogs.length ? ` · 👁 안개 ${r.fogs.length}곳` : ''}`
+      + `${r.fogs.length ? ` · 안개 ${r.fogs.length}곳` : ''}`
       + `<small>가장 찬 곳 ${esc(r.cold.name)}(${esc(r.cold.road)}) · 도로기상관측소 ${r.on.length}곳 실측 · ${hm(r.lt)} 관측</small></span>`;
   });
 }
