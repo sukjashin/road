@@ -22,6 +22,8 @@ window.ROAD_MAP_CONFIG = {
   fcstChunk: 15,
   // 지점 위치: 비워 두면 aws-stations.js(aws-stations.csv에서 만든 100개 지점)를 씀
   awsStations: [],
+  // 고속도로 노면 실측(기상청 도로기상정보시스템). 비워 두면 기본 주소 사용, '' 대신 null이 아닌 빈 문자열을 주면 끔
+  // rwisUrl: 'https://rwis.kma.go.kr/ops/gis/getRoadTxtDataList.do',
   awsRefreshMin: 10,   // 자동 갱신 주기(분): 1 또는 10
   basemap: 'tiles',    // 'tiles' = 인터넷 지도(못 받으면 자동으로 내장 배경), 'vector' = 항상 내장 배경
   pressFrom: '2025.01.01',  // 이 날짜 이전 언론보도는 숨김

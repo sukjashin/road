@@ -78,6 +78,25 @@ a{color:var(--ice)}
 .leaflet-container a.leaflet-popup-close-button{color:var(--sub);width:32px;height:32px;font-size:22px}
 
 /* AWS 지점 표시 (점 위 기온 숫자) */
+.rw-tag{display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:auto}
+.rw-tag b{padding:1px 6px;border-radius:4px;font-size:12px;font-weight:800;white-space:nowrap;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.rw-tag i{width:2px;height:6px;background:#334155}
+.rw-tag.lv-danger b{background:#e5484d;color:#fff}
+.rw-tag.lv-caution b{background:#f5a524;color:#1f2937}
+.rw-tag.lv-safe b{background:#0f766e;color:#fff}
+.rw-tag.lv-none b{background:#94a3b8;color:#fff;font-size:11px}
+.rw-tag.stale b{opacity:.55}
+.z-far .rw-tag{transform:translate(-50%,-50%)}
+.z-far .rw-tag b{font-size:0;padding:0;width:9px;height:9px;border-radius:2px;border-width:1.5px}
+.z-far .rw-tag i{display:none}
+.rw-pop h4{margin:0 0 4px;font-size:15px}
+.rw-pop .big{font-size:22px;font-weight:800}
+.rw-pop p{margin:2px 0;font-size:13px}
+.rw-pop .src{color:#64748b;font-size:11px;margin-top:6px}
+.rw-pop .lvl{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:800;color:#fff}
+.home-band.rw-danger{background:#fff;color:#c0262d;border-color:#fff}
+.home-band.rw-danger b{color:#c0262d}
+.home-band small{display:block;font-size:12px;opacity:.85;margin-top:2px}
 .aws-tag{display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:auto}
 .aws-tag b{padding:1px 6px;border-radius:6px;font-size:12px;font-weight:700;white-space:nowrap;border:1px solid rgba(255,255,255,.18);box-shadow:0 1px 3px rgba(0,0,0,.35)}
 .aws-tag b.minus{background:rgba(37,99,235,.9);color:#fff}
@@ -387,6 +406,7 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
 <nav class="layers" aria-label="지도에 보일 자료">
   <button class="layer" type="button" data-layer="ice" aria-pressed="true">결빙 구간</button>
   <button class="layer" type="button" data-layer="aws" aria-pressed="false">🌡 기온·안개</button>
+  <button class="layer" type="button" data-layer="rwis" aria-pressed="false">🛣 노면 실측</button>
 </nav>
 
 <div class="legend" aria-label="범례">
@@ -462,6 +482,7 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
     <a class="home-band" id="homeWrn" href="https://www.weather.go.kr/w/special-report/overall.do" target="_blank" rel="noopener">
       <span class="bi">⚠</span><span>기상특보 확인 중…</span><span class="go">날씨누리 ↗</span>
     </a>
+    <div class="home-band" id="homeRwis" hidden></div>
     <button type="button" class="home-band" id="homeHot" style="text-align:left;font:inherit;cursor:pointer"></button>
     <div class="nav-box"><h3 id="homeNavTitle">🧭 내비로 길안내</h3><div id="homeNav"></div><p class="nav-note" id="homeNavNote"></p></div>
     <div class="home-actions">
@@ -860,6 +881,7 @@ function analyzeRoute(){
       ${far.length ? `<li>📍 ${far.join(', ')}은 관측차량이 달린 도로에서 떨어져 있어, 가장 가까운 관측 도로부터 분석했습니다.</li>` : ''}
       ${minT ? `<li>가장 차가웠던 노면: ${T(minT.t)} (${fd(minT.date)} ${esc(minT.hm)})</li>` : ''}
       ${hots.length ? '' : '<li>경로 1km 안 상습 결빙지점: 없음</li>'}
+      ${RWIS_URL ? '<li class="rw-li">🛣 경로 주변 고속도로 노면 실측 확인 중…</li>' : ''}
       ${aws.length ? `<li>경로 주변 관측소 ${aws.length}곳: 지금 영하 ${coldAws}곳${fogAws ? ` · 안개 ${fogAws}곳` : ''}</li>` : `<li>🌡 기온·안개를 켜면 경로 주변 지금 날씨도 함께 봅니다.</li>`}
     </ul>
     <p class="note" style="margin-top:8px">기상청 관측차량이 달린 도로로 찾은 참고 경로입니다. 회색 점선은 광주 시내 구간(관측 없음)으로, 내비 안내를 따르세요. 실제 길안내 경로와 다를 수 있습니다.</p>
@@ -869,6 +891,15 @@ function analyzeRoute(){
       <a href="https://www.roadplus.co.kr" target="_blank" rel="noopener">🚚 로드플러스 교통정보</a>
     </div>`;
   ov.bind(res);
+  const rwLi = res.querySelector('.rw-li');
+  if(rwLi) ensureRwis().then(() => {
+    const r = rwSummary(near);
+    if(!r){ rwLi.innerHTML = `🛣 경로 3km 안에 고속도로 노면 관측소가 없어요${rwData.length ? '' : ' (자료를 받지 못함)'}.`; return; }
+    rwLi.innerHTML = `🛣 <b>지금 고속도로 노면 실측</b> ${r.on.length}곳 (${hm(r.lt)}): 가장 찬 곳 <b style="color:${RW_COLOR[rwLevel(r.cold)]}">${esc(r.cold.name)} ${T(r.cold.tr)}${r.cold.sfs ? ' · ' + (RW_SFS[r.cold.sfs] || '') : ''}</b>`
+      + (r.bad.length ? ` · <b style="color:${RW_COLOR.danger}">결빙 위험 ${r.bad.length}곳</b>` : r.warn.length ? ` · <b style="color:#b45309">결빙 주의 ${r.warn.length}곳</b>` : ' · 결빙 걱정 없음');
+    r.on.forEach(s => L.marker([s.lat, s.lon], { zIndexOffset: 400, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="rw-tag lv-${rwLevel(s)}"><b class="num">${T(s.tr)}</b><i></i></div>` }) })
+      .bindPopup(() => rwPopup(s), { maxWidth: 290 }).addTo(routeLayer));
+  });
   if(innerWidth >= 900 || $('#sheet').classList.contains('open')) res.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   else $('#sheetBody').scrollTop = 0;
 }
@@ -1048,7 +1079,8 @@ try { const s = localStorage.getItem('roadmap-dest'); if(s && s !== 'all' && D.c
 // 실제 자료는 중계 서버(CFG.awsUrl)에서 받는다 — 인증키를 화면에 노출하지 않기 위해.
 // 주소가 비어 있으면 '준비 중'으로 안내하고, ?demo 를 붙이면 예시 자료로 화면만 확인할 수 있다.
 const awsLayer = L.layerGroup();
-const LAYERS = { ice: iceLayer, aws: awsLayer };
+const rwisLayer = L.layerGroup();
+const LAYERS = { ice: iceLayer, aws: awsLayer, rwis: rwisLayer };
 
 function demoAws(){
   // 화면 확인용 가짜 값 — 실제 관측이 아님
@@ -1203,6 +1235,73 @@ function drawAws(){
       .addTo(awsLayer);
   });
 }
+/* ---------- 고속도로 노면 실측: 기상청 도로기상정보시스템(RWIS) 도로기상관측소 ----------
+   노면온도·노면상태·마찰계수를 1분마다 재는 관측소 자료. 인증키 없이 받을 수 있다(다른 사이트 호출 허용).
+   광주·전남 고속도로(호남선·남해선·무안광주선·순천완주선·서해안선)에 약 65곳. 국도는 없음. */
+const RWIS_URL = CFG.rwisUrl ?? 'https://rwis.kma.go.kr/ops/gis/getRoadTxtDataList.do';
+const RW_SFS = { 1: '마름', 2: '젖음', 3: '눈', 4: '얼음', 11: '물 고임', 12: '젖음(제설제)', 13: '결빙 시작', 14: '약간 젖음', 15: '눈·얼음' };
+const RW_ICE = [3, 4, 13, 15];
+const RW_COLOR = { danger: '#e5484d', caution: '#f5a524', safe: '#0f766e', none: '#94a3b8' };
+const RW_TXT = { danger: '결빙 위험', caution: '결빙 주의', safe: '안전', none: '자료 없음' };
+let rwData = [], rwAt = 0, rwJob = null, rwTimer = 0;
+const rwLevel = s => s.sfs && RW_ICE.includes(s.sfs) || s.tr != null && s.tr <= D.criteria.danger ? 'danger'
+  : s.tr != null && s.tr <= D.criteria.caution ? 'caution' : s.tr == null && !s.sfs ? 'none' : 'safe';
+const rwFric = f => f == null ? '' : f >= .7 ? '좋음' : f >= .5 ? '보통' : f >= .3 ? '미끄러움' : '매우 미끄러움';
+function ensureRwis(){
+  if(!RWIS_URL) return Promise.resolve(false);
+  if(rwData.length && Date.now() - rwAt < 5 * 60000) return Promise.resolve(true);
+  return rwJob || (rwJob = (async () => {
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 25000);
+    try {
+      const r = await fetch(RWIS_URL, { method: 'POST', signal: ctl.signal, cache: 'no-store' });
+      const j = await r.json(), num = v => v == null || v === '' || +v <= -900 ? null : +v;
+      const list = (j && Array.isArray(j.data) ? j.data : []).filter(x => x.lat > 33.8 && x.lat < 35.6 && x.lon > 125.8 && x.lon < 128.0).map(x => {
+        const t = String(x.tm || '');
+        return { id: x.stnId, name: String(x.stnKo || '').replace(/\(도\)$/, ''), road: x.roadNm || '', kind: x.stnCdNm || '', lat: +x.lat, lon: +x.lon,
+          tr: num(x.tr1), ta: num(x.ta), hm: num(x.hm), vs: num(x.vs), sfs: +x.sfs > 0 ? +x.sfs : null, frc: num(x.frc) != null && +x.frc > 0 ? +x.frc : null,
+          time: t.length >= 12 ? `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)} ${t.slice(8, 10)}:${t.slice(10, 12)}` : '' };
+      });
+      if(list.length){ rwData = list; rwAt = Date.now(); }
+      return rwData.length > 0;
+    } catch(e){ return rwData.length > 0; }
+    finally { clearTimeout(tm); rwJob = null; }
+  })());
+}
+function rwPopup(s){
+  const lv = obsAge(s.time) > STALE_T ? 'none' : rwLevel(s);
+  return `<div class="rw-pop"><h4>🛣 ${esc(s.name)} <small style="font-weight:600;color:#64748b">${esc(s.road)}</small></h4>
+    <p><span class="big num" style="color:${RW_COLOR[lv === 'none' ? 'none' : lv]}">${s.tr == null ? '—' : T(s.tr)}</span> 노면온도 <span class="lvl" style="background:${RW_COLOR[lv]}">${RW_TXT[lv]}</span></p>
+    <p>노면상태: <b>${s.sfs ? RW_SFS[s.sfs] || '-' : '-'}</b>${s.frc != null ? ` · 미끄럼: <b>${rwFric(s.frc)}</b> (마찰계수 ${s.frc.toFixed(2)})` : ''}</p>
+    ${s.ta != null ? `<p>기온 ${T(s.ta)}${s.hm != null ? ` · 습도 ${Math.round(s.hm)}%` : ''}${s.vs != null ? ` · 가시거리 ${visTxt(s.vs)}` : ''}</p>` : ''}
+    ${obsAge(s.time) > STALE_T ? `<p class="warn" style="color:#b45309">${obsAgeTxt(s.time)} 전 자료예요 (전송 지연)</p>` : ''}
+    <p class="src">${s.time ? hm(s.time) + ' 관측 · ' : ''}기상청 도로기상관측소(${esc(s.kind)}) 실측 · 도로기상정보시스템</p></div>`;
+}
+function drawRwis(){
+  rwisLayer.clearLayers();
+  rwData.forEach(s => {
+    const old = obsAge(s.time) > STALE_T, lv = rwLevel(s);
+    const html = `<div class="rw-tag lv-${lv}${old ? ' stale' : ''}"><b class="num">${s.tr == null ? '자료 없음' : T(s.tr)}</b><i></i></div>`;
+    L.marker([s.lat, s.lon], { icon: L.divIcon({ html, className: '', iconSize: [0, 0] }), title: `${s.name} 노면 실측`, zIndexOffset: 300 })
+      .bindPopup(() => rwPopup(s), { maxWidth: 290, autoPanPaddingTopLeft: L.point(10, 120) }).addTo(rwisLayer);
+  });
+}
+async function loadRwis(){
+  if(rwData.length) drawRwis();
+  const ok = await ensureRwis();
+  if(!ok){ toast('도로기상정보시스템 노면 자료를 받지 못했어요. 잠시 뒤 다시 시도합니다.'); return; }
+  drawRwis();
+  const fresh = rwData.filter(s => obsAge(s.time) <= STALE_T), cold = fresh.filter(s => rwLevel(s) !== 'safe' && rwLevel(s) !== 'none');
+  const lt = rwData.reduce((m, s) => s.time > m ? s.time : m, '');
+  toast(`고속도로 노면 실측 ${rwData.length}곳 · ${lt ? hm(lt) + ' 관측' : ''}${cold.length ? ` · 결빙 주의 이상 ${cold.length}곳` : ' · 결빙 걱정 구간 없음'}`);
+}
+// 경로 주변(3km) 고속도로 노면 실측 한 줄 요약
+function rwSummary(near){
+  const on = rwData.filter(s => s.tr != null && obsAge(s.time) <= STALE_T && near(s.lat, s.lon, 3));
+  if(!on.length) return null;
+  const cold = on.reduce((m, s) => !m || s.tr < m.tr ? s : m, null), bad = on.filter(s => rwLevel(s) === 'danger'), warn = on.filter(s => rwLevel(s) === 'caution');
+  const lt = on.reduce((m, s) => s.time > m ? s.time : m, '');
+  return { on, cold, bad, warn, lt, lv: bad.length ? 'danger' : warn.length ? 'caution' : 'safe' };
+}
 /* 기상청 단기예보(격자) — 지점 위경도를 5km 격자(nx, ny)로 바꿔 중계 서버(CFG.fcstUrl)에 묻는다 */
 function toGrid(lat, lon){
   const RE = 6371.00877 / 5.0, DEG = Math.PI / 180;
@@ -1293,7 +1392,7 @@ async function loadAws(){
 /* ② 레이어 켜기/끄기 */
 document.querySelectorAll('.layer').forEach(b => {
   const key = b.dataset.layer;
-  const ready = key === 'ice' || DEMO || !!(CFG.awsUrl || CFG.fcstUrl || STATIONS.length);
+  const ready = key === 'ice' || key === 'rwis' && !!RWIS_URL || key !== 'rwis' && (DEMO || !!(CFG.awsUrl || CFG.fcstUrl || STATIONS.length));
   if(!ready) b.insertAdjacentHTML('beforeend', '<small>준비 중</small>');
   else if(key === 'aws' && !CFG.awsUrl && !CFG.fcstUrl && !DEMO) b.insertAdjacentHTML('beforeend', '<small>위치만</small>');
   b.addEventListener('click', () => {
@@ -1305,7 +1404,9 @@ document.querySelectorAll('.layer').forEach(b => {
       layer.addTo(map);
       if(key === 'aws') document.querySelector('.legend').classList.add('aws-on');
       if(key === 'aws'){ loadAws(); clearInterval(awsTimer); if(!DEMO && (CFG.awsUrl || CFG.fcstUrl)) awsTimer = setInterval(loadAws, (CFG.awsRefreshMin || 10) * 60000); }
+      if(key === 'rwis'){ loadRwis(); clearInterval(rwTimer); rwTimer = setInterval(() => { rwAt = 0; ensureRwis().then(ok => ok && drawRwis()); }, 5 * 60000); }
     } else {
+      if(key === 'rwis') clearInterval(rwTimer);
       map.removeLayer(layer);
       if(key === 'aws') document.querySelector('.legend').classList.remove('aws-on');
       if(key === 'aws') clearInterval(awsTimer);
@@ -1545,6 +1646,19 @@ async function renderInfoWarnings(){
   if(!land.length){ box.innerHTML = '✅ 지금 전남광주에 발효 중이거나 예고된 육상 특보가 없어요.'; return; }
   box.innerHTML = '<div style="font-weight:800">지금 전남광주 기상특보</div>' + land.map(w => `<div>${WRN_ICON[w.wrn] || '⚠'} <b>${esc(wrnName(w))}</b> ${esc(w.name)} · ${esc(wrnWhen(w))}</div>`).join('');
 }
+// 홈: 이 길 고속도로 노면 실측 (관측소가 경로 3km 안에 있을 때만)
+function renderHomeRwis(st, fi, ti){
+  const el = $('#homeRwis'); if(!el || !RWIS_URL) return;
+  ensureRwis().then(() => {
+    if(!trip || trip.fi !== fi || trip.ti !== ti) return;
+    const r = rwSummary(st.near);
+    if(!r){ el.hidden = true; return; }
+    el.hidden = false; el.className = 'home-band' + (r.lv === 'danger' ? ' rw-danger' : '');
+    el.innerHTML = `<span class="bi">🛣</span><span>이 길 고속도로 노면 지금 <b class="num">${T(r.cold.tr)}</b>${r.cold.sfs ? ` · ${RW_SFS[r.cold.sfs] || ''}` : ''}`
+      + `${r.bad.length ? ` · <b>결빙 위험 ${r.bad.length}곳</b>` : r.warn.length ? ` · <b>결빙 주의 ${r.warn.length}곳</b>` : ''}`
+      + `<small>가장 찬 곳 ${esc(r.cold.name)}(${esc(r.cold.road)}) · 도로기상관측소 ${r.on.length}곳 실측 · ${hm(r.lt)} 관측</small></span>`;
+  });
+}
 async function renderHome(){
   const { fi, ti, when } = trip;
   const [fn] = ROUTE_PLACES[fi], [tn] = ROUTE_PLACES[ti];
@@ -1560,6 +1674,7 @@ async function renderHome(){
   // 기상청 관측이 느릴 때가 있어 5초만 기다리고 먼저 그린다 → 관측이 오면 다시 그린다
   const obsP = ensureObs();
   loadWarnings().then(w => renderWarnings(w, st.pts));   // 특보는 오는 대로 바로 표시
+  renderHomeRwis(st, fi, ti);
   const [ok, fc, wrns] = await Promise.all([Promise.race([obsP, new Promise(r => setTimeout(() => r(null), 5000))]), routeForecast(st.pts, when), loadWarnings()]);
   if(ok === null) obsP.then(got => { if(got && !$('#homeView').hidden) renderHome(); });
   renderToday(fi);
