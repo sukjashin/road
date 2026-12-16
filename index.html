@@ -81,12 +81,20 @@ a{color:var(--ice)}
 
 /* AWS 지점 표시 (점 위 기온 숫자) */
 .rw-tag{display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:auto}
-.rw-tag b{padding:1px 6px;border-radius:4px;font-size:12px;font-weight:800;white-space:nowrap;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
-.rw-tag i{width:2px;height:6px;background:#334155}
-.rw-tag.lv-danger b{background:#e5484d;color:#fff}
-.rw-tag.lv-caution b{background:#f5a524;color:#1f2937}
-.rw-tag.lv-safe b{background:#0f766e;color:#fff}
-.rw-tag.lv-none b{background:#94a3b8;color:#fff;font-size:11px}
+.rw-tag b{display:flex;flex-direction:column;align-items:center;gap:1px;padding:2px 5px 3px;border-radius:4px;font-size:12px;font-weight:800;white-space:nowrap;
+  background:#00704a;color:#fff;border:1.5px solid #00704a;box-shadow:inset 0 0 0 1.5px #fff,0 2px 5px rgba(0,0,0,.4)}   /* 고속도로 초록 표지판 */
+.rw-tag b .nm{font-size:10.5px;font-weight:700;line-height:1.15;padding:0 2px}
+.rw-tag b .t{padding:0 5px;border-radius:3px;line-height:1.35;background:#fff;color:#00704a}
+.rw-tag i{width:3px;height:7px;background:#64748b}
+.rw-tag.lv-danger b .t{background:#e5484d;color:#fff}
+.rw-tag.lv-caution b .t{background:#f5a524;color:#1f2937}
+.rw-tag.lv-none b .t{background:#cbd5e1;color:#334155;font-size:11px}
+.z-mid .rw-tag b .nm{display:none}
+.hw-shield{transform:translate(-50%,-50%);position:relative;width:30px;height:31px;padding-top:6px;box-sizing:border-box;display:grid;place-items:center;
+  background:#1d4ed8;color:#fff;font-size:13px;font-weight:900;border:2px solid #fff;border-radius:4px 4px 14px 14px;box-shadow:0 2px 5px rgba(0,0,0,.35);overflow:hidden}
+.hw-shield::before{content:'';position:absolute;left:0;right:0;top:0;height:6px;background:#e5484d}
+.hw-shield.w3{width:36px;font-size:12px}
+.z-far .hw-shield{transform:translate(-50%,-50%) scale(.8)}
 .rw-tag.fog b{border-radius:999px;background:#fff;color:#334155;border-color:#64748b}
 .rw-tag.fog.clear{transform:translate(-50%,-50%)}
 .rw-tag.fog.clear b{padding:0;width:11px;height:11px;border-radius:50%;background:#94a3b8;border:2px solid #fff;box-shadow:0 0 0 1px rgba(51,65,85,.35)}
@@ -95,7 +103,10 @@ a{color:var(--ice)}
 .rw-tag.fog.v3 b{background:#fde68a;color:#1f2937;border-color:#fff}
 .rw-tag.stale b{opacity:.55}
 .z-far .rw-tag{transform:translate(-50%,-50%)}
-.z-far .rw-tag b{font-size:0;padding:0;width:9px;height:9px;border-radius:2px;border-width:1.5px}
+.z-far .rw-tag b{font-size:0;padding:0;width:10px;height:10px;border-radius:2px;border:1.5px solid #fff;box-shadow:0 0 0 1px #00704a}
+.z-far .rw-tag b .nm,.z-far .rw-tag b .t{display:none}
+.z-far .rw-tag.lv-danger b{background:#e5484d}.z-far .rw-tag.lv-caution b{background:#f5a524}
+.z-far .rw-tag.fog b{background:#94a3b8;box-shadow:none}.z-far .rw-tag.fog.v1 b{background:#e5484d}.z-far .rw-tag.fog.v2 b{background:#f5a524}
 .z-far .rw-tag i{display:none}
 .rw-pop h4{margin:0 0 4px;font-size:15px}
 .rw-pop .big{font-size:22px;font-weight:800}
@@ -136,6 +147,8 @@ a{color:var(--ice)}
 .legend .aws-only{display:none}
 .legend [hidden]{display:none}
 .legend.aws-on .aws-only{display:flex}
+.legend .rw-only{display:none}
+.legend.rw-on .rw-only{display:flex}
 .legend i.dot{width:7px;height:7px;border-radius:50%;margin:0 5px}
 .legend i.dia{width:7px;height:7px;border-radius:1px;transform:rotate(45deg);margin:0 5px}
 .legend .aws-only.sub{padding-left:4px;color:var(--sub);font-weight:600}
@@ -161,7 +174,12 @@ a{color:var(--ice)}
 .grab{flex:none;display:block;width:100%;padding:8px 16px 6px;border:0;background:none;cursor:pointer;text-align:left}
 .grab::before{content:"";display:block;width:40px;height:5px;margin:0 auto 8px;border-radius:3px;background:#c5d1e0}
 .grab h2{margin:0;font-size:16px;font-weight:800;display:flex;align-items:center;justify-content:space-between}
-.grab h2 span{font-size:13px;font-weight:700;color:var(--ice)}
+.grab h2 #grabHint{font-size:13px;font-weight:700;color:var(--ice)}
+/* 결빙지도 탭 = 방면별 목록, 내 경로 탭 = 경로 분석만 */
+body:not([data-tab=route]) .route-box{display:none}
+body[data-tab=route] #destList,body[data-tab=route] #sheetBody>.note{display:none}
+body[data-tab=route] .route-box h3{display:none}
+body[data-tab=route] .route-box{margin-top:0}
 .sheet-body{overflow-y:auto;overscroll-behavior:contain;padding:0 12px 16px}
 .dest{display:block;width:100%;margin-top:8px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);text-align:left;cursor:pointer}
 .dest[aria-pressed=true]{border-color:var(--ice);box-shadow:0 0 0 2px rgba(125,211,252,.35) inset}
@@ -253,7 +271,7 @@ a{color:var(--ice)}
     transform:none;box-shadow:none}
   .grab{cursor:default;padding-top:14px}
   .grab::before{display:none}
-  .grab h2 span{display:none}
+  .grab h2 #grabHint{display:none}
   #map{left:var(--panel)}
   .layers{left:calc(var(--panel) + 12px)}
   .legend{bottom:24px}
@@ -381,7 +399,7 @@ a{color:var(--ice)}
 }
 /* 바로가기(퀵메뉴) — 왼쪽 아래, 메뉴 탭 바로 위. 지도 화면에서는 아래 서랍 위로 올린다 */
 .quick{position:fixed;z-index:1160;left:max(12px,env(safe-area-inset-left));bottom:calc(var(--tab) + env(safe-area-inset-bottom) + 12px);display:flex;flex-direction:column;align-items:flex-start;gap:8px;transition:bottom .25s}
-body[data-tab=map] .quick{bottom:calc(var(--tab) + env(safe-area-inset-bottom) + var(--sheet-peek,128px) + 12px)}
+body[data-tab=map] .quick,body[data-tab=route] .quick{bottom:calc(var(--tab) + env(safe-area-inset-bottom) + var(--sheet-peek,128px) + 12px)}
 body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{display:none}
 .quick-btn{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 16px;border-radius:999px;border:0;background:#13243f;color:#fff;font:inherit;font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.28)}
 .quick-btn[aria-expanded=true]{background:#fff;color:#13243f}
@@ -426,6 +444,8 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
   <span class="aws-only"><i class="dot" style="background:#8796ad"></i>기온 영상</span>
   <span class="aws-only"><i class="dot" style="background:#cbd5e1"></i>자료 없음(점검·지연)</span>
   <span class="aws-only">◆ 가시거리 관측소</span>
+  <span class="rw-only"><i style="background:#22a06b;box-shadow:0 0 0 2px #334155"></i>고속도로 안전</span>
+  <span class="rw-only"><i style="background:#9aa5b4;box-shadow:0 0 0 2px #334155"></i>근처 관측소 없음</span>
   <span class="aws-only sub"><i class="dia" style="background:#ef4444"></i>1km 미만</span>
   <span class="aws-only sub"><i class="dia" style="background:#f59e0b"></i>1~5km</span>
   <span class="aws-only sub"><i class="dia" style="background:#2dd4bf"></i>5km 이상</span>
@@ -433,20 +453,20 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
 
 <aside class="sheet" id="sheet" aria-label="목적지 방면">
   <button class="grab" type="button" id="grab" aria-expanded="false" aria-controls="sheetBody">
-    <h2>내 목적지 방면 <span id="grabHint">당겨서 펼치기 ▲</span></h2>
+    <h2><span class="sheet-title" id="sheetTitle">방면별 결빙 현황</span> <span id="grabHint">당겨서 펼치기 ▲</span></h2>
   </button>
   <div class="sheet-body" id="sheetBody">
     <section class="route-box" aria-labelledby="routeTitle">
       <h3 id="routeTitle">🛣 내 경로 결빙 분석</h3>
+      <div class="addr-box" style="margin:0 0 8px">
+        <input id="addrQ" type="search" autocomplete="off" enterkeyhint="search" placeholder="🔍 목적지 검색 (주소·상호·동네)" aria-label="주소·상호·동네 이름으로 출발지·도착지 찾기" aria-controls="addrList">
+        <ul class="addr-list" id="addrList" hidden></ul>
+        <p class="addr-hint">광주·전남 읍·면·동 단위로 결빙을 분석하고, 내비는 입력한 주소로 안내합니다.</p>
+      </div>
       <div class="route-row">
         <select id="routeFrom" aria-label="출발지"></select>
         <button class="swap" type="button" id="routeSwap" aria-label="출발지와 도착지 바꾸기">⇄</button>
         <select id="routeTo" aria-label="도착지"></select>
-      </div>
-      <div class="addr-box">
-        <input id="addrQ" type="search" autocomplete="off" enterkeyhint="search" placeholder="🔍 주소·동네로 찾기 (예: 나주시 빛가람동)" aria-label="주소나 동네 이름으로 출발지·도착지 찾기" aria-controls="addrList">
-        <ul class="addr-list" id="addrList" hidden></ul>
-        <p class="addr-hint">광주·전남 읍·면·동 단위로 찾습니다. 찾은 곳을 출발 또는 도착으로 고르세요.</p>
       </div>
       <button class="route-go" type="button" id="routeGo">경로 결빙 분석</button>
       <div class="route-res" id="routeRes" hidden></div>
@@ -535,6 +555,7 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
 <script src="basemap.js"></script>
 <script src="aws-stations.js"></script>
 <script src="address-places.js"></script>
+<script src="highways-jn.js"></script>
 <script src="road-map-config.js"></script>
 <script>
 const D = DRIVER_DATA;
@@ -633,7 +654,7 @@ let me = null;
 map.on('locationfound', e => { if(me) me.remove(); me = L.circleMarker(e.latlng, { radius: 8, color: '#fff', weight: 3, fillColor: '#3b82f6', fillOpacity: 1 }).addTo(map).bindPopup('내 위치'); });
 map.on('locationerror', () => toast('위치를 확인할 수 없습니다. 위치 권한을 확인해 주세요.'));
 
-const zClass = () => { const c = map.getContainer().classList, z = map.getZoom(); c.toggle('z-low', z < 9); c.toggle('z-far', z < 10 && STATIONS.length > 30); };
+const zClass = () => { const c = map.getContainer().classList, z = map.getZoom(); c.toggle('z-low', z < 9); c.toggle('z-far', z < 10 && STATIONS.length > 30); c.toggle('z-mid', z < 11); };
 map.on('zoomend', zClass);
 
 /* ---------- 결빙 관측 구간 (장면 1) ---------- */
@@ -906,7 +927,7 @@ function analyzeRoute(){
     rwLi.innerHTML = `🛣 <b>지금 고속도로 노면 실측</b> ${r.on.length}곳 (${hm(r.lt)}): 가장 찬 곳 <b style="color:${RW_COLOR[rwLevel(r.cold)]}">${esc(r.cold.name)} ${T(r.cold.tr)}${r.cold.sfs ? ' · ' + (RW_SFS[r.cold.sfs] || '') : ''}</b>`
       + (r.bad.length ? ` · <b style="color:${RW_COLOR.danger}">결빙 위험 ${r.bad.length}곳</b>` : r.warn.length ? ` · <b style="color:#b45309">결빙 주의 ${r.warn.length}곳</b>` : ' · 결빙 걱정 없음')
       + (r.fogs.length ? ` · <b style="color:#b45309">안개 ${r.fogs.length}곳 (가장 짧은 ${visTxt(Math.min(...r.fogs.map(s => s.vs)))})</b>` : '');
-    r.on.forEach(s => L.marker([s.lat, s.lon], { zIndexOffset: 400, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="rw-tag lv-${rwLevel(s)}"><b class="num">${T(s.tr)}</b><i></i></div>` }) })
+    r.on.forEach(s => L.marker([s.lat, s.lon], { zIndexOffset: 400, icon: L.divIcon({ className: '', iconSize: [0, 0], html: rwTagHtml(s) }) })
       .bindPopup(() => rwPopup(s), { maxWidth: 290 }).addTo(routeLayer));
   });
   if(innerWidth >= 900 || $('#sheet').classList.contains('open')) res.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -1296,15 +1317,50 @@ function rwPopup(s){
     ${obsAge(s.time) > STALE_T ? `<p class="warn" style="color:#b45309">${obsAgeTxt(s.time)} 전 자료예요 (전송 지연)</p>` : ''}
     <p class="src">${s.time ? hm(s.time) + ' 관측 · ' : ''}기상청 도로기상관측소(${esc(s.kind)}) 실측 · 도로기상정보시스템</p></div>`;
 }
+const rwTagHtml = (s, old) => `<div class="rw-tag lv-${rwLevel(s)}${old ? ' stale' : ''}"><b><span class="nm">${esc(s.name)}</span><span class="t num">${s.tr == null ? '자료 없음' : T(s.tr)}</span></b><i></i></div>`;
+// 관측소 노선 이름 → 고속도로 번호
+const RW_ROAD_NO = { '호남선': '25', '남해선': '10', '무안광주대구선': '12', '순천완주선': '27', '서해안': '15', '통영-대전중부선': '35', '호남선의지선': '25' };
+/* 고속도로 선: 가까운(8km) 같은 노선 관측소의 노면온도로 구간 색을 칠하고, 노선 번호 표지를 붙인다 */
+function drawHighways(){
+  if(typeof HIGHWAYS === 'undefined') return;
+  const st = rwData.filter(s => s.tr != null && obsAge(s.time) <= STALE_T);
+  const colorAt = (no, la, lo) => { let best = null, bd = 8;
+    st.forEach(s => { if(RW_ROAD_NO[s.road] && RW_ROAD_NO[s.road] !== no) return; const d = km(la, lo, s.lat, s.lon); if(d < bd){ bd = d; best = s; } });
+    return best ? rwLevel(best) : 'none'; };
+  const HW = { danger: '#e5484d', caution: '#f5a524', safe: '#22a06b', none: '#9aa5b4' };
+  const shields = [];
+  HIGHWAYS.forEach(r => {
+    r.lines.forEach(line => {
+      L.polyline(line, { color: '#334155', weight: 9, opacity: .85, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(rwisLayer);   // 고속도로 테두리
+      let run = null;
+      for(let i = 1; i < line.length; i++){
+        const a = line[i - 1], b = line[i], lv = colorAt(r.no, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+        if(!run || run.lv !== lv){ run = { lv, ll: [a] }; run.line = L.polyline(run.ll, { color: HW[lv], weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(rwisLayer); }
+        run.ll.push(b); run.line.setLatLngs(run.ll);
+      }
+    });
+    // 노선 번호 표지: 가장 긴 선들의 가운데, 서로 60km 이상 떨어지게 최대 3개
+    const len = l => l.reduce((m, p, i) => i ? m + km(l[i - 1][0], l[i - 1][1], p[0], p[1]) : 0, 0);
+    r.lines.map(l => ({ l, n: len(l) })).filter(x => x.n > 8).sort((a, b) => b.n - a.n).forEach(x => {
+      const m = x.l[Math.floor(x.l.length / 2)];
+      if(shields.filter(sh => sh.no === r.no).length >= 3 || shields.some(sh => km(sh.at[0], sh.at[1], m[0], m[1]) < (sh.no === r.no ? 60 : 12))) return;
+      shields.push({ no: r.no, at: m, name: r.name });
+    });
+  });
+  shields.forEach(sh => L.marker(sh.at, { interactive: true, zIndexOffset: 200, title: sh.name,
+    icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="hw-shield${sh.no.length > 2 ? ' w3' : ''}">${esc(sh.no)}</div>` }) })
+    .bindPopup(`<b>${esc(sh.name)}</b> (${esc(sh.no)}번)<br><small>선 색: 가까운 도로기상관측소의 지금 노면온도 · 회색은 근처에 관측소 없음</small>`).addTo(rwisLayer));
+}
 function drawRwis(){
   rwisLayer.clearLayers();
+  drawHighways();
   rwData.forEach(s => {
     const old = obsAge(s.time) > STALE_T, lv = rwLevel(s), fogOnly = s.tr == null && s.fog;
     const html = fogOnly
       ? (s.vs != null && s.vs >= 1000   // 안개 없을 때는 작은 눈 표시만 (겹쳐서 지도가 복잡해지지 않게) — 숫자는 눌러서 확인
         ? `<div class="rw-tag fog clear${old ? ' stale' : ''}"><b title="가시거리 ${visTxt(s.vs)}"></b></div>`
         : `<div class="rw-tag fog ${rwVisCls(s.vs)}${old ? ' stale' : ''}"><b class="num">안개 ${s.vs == null ? '자료 없음' : visTxt(s.vs)}</b><i></i></div>`)
-      : `<div class="rw-tag lv-${lv}${old ? ' stale' : ''}"><b class="num">${s.tr == null ? '자료 없음' : T(s.tr)}</b><i></i></div>`;
+      : rwTagHtml(s, old);
     L.marker([s.lat, s.lon], { icon: L.divIcon({ html, className: '', iconSize: [0, 0] }), title: `${s.name} 고속도로 노면 실측`, zIndexOffset: 300 })
       .bindPopup(() => rwPopup(s), { maxWidth: 290, autoPanPaddingTopLeft: L.point(10, 120) }).addTo(rwisLayer);
   });
@@ -1430,9 +1486,10 @@ document.querySelectorAll('.layer').forEach(b => {
       layer.addTo(map);
       if(key === 'aws') document.querySelector('.legend').classList.add('aws-on');
       if(key === 'aws'){ loadAws(); clearInterval(awsTimer); if(!DEMO && (CFG.awsUrl || CFG.fcstUrl)) awsTimer = setInterval(loadAws, (CFG.awsRefreshMin || 10) * 60000); }
+      if(key === 'rwis') document.querySelector('.legend').classList.add('rw-on');
       if(key === 'rwis'){ loadRwis(); clearInterval(rwTimer); rwTimer = setInterval(() => { rwAt = 0; ensureRwis().then(ok => ok && drawRwis()); }, 5 * 60000); }
     } else {
-      if(key === 'rwis') clearInterval(rwTimer);
+      if(key === 'rwis'){ clearInterval(rwTimer); document.querySelector('.legend').classList.remove('rw-on'); }
       map.removeLayer(layer);
       if(key === 'aws') document.querySelector('.legend').classList.remove('aws-on');
       if(key === 'aws') clearInterval(awsTimer);
@@ -1783,7 +1840,7 @@ async function renderHome(){
       f.value = bi; apply(); toast(`가장 가까운 출발지: ${ROUTE_PLACES[bi][0]} (${Math.round(bd)}km)`);
     }, () => toast('위치를 확인할 수 없습니다. 위치 권한을 확인해 주세요.'), { timeout: 10000 });
   });
-  const showRoute = () => { $('#routeFrom').value = f.value; $('#routeTo').value = t.value; setTab('map'); setTimeout(analyzeRoute, 120); };
+  const showRoute = () => { $('#routeFrom').value = f.value; $('#routeTo').value = t.value; setTab.noAuto = true; setTab('route'); setTab.noAuto = false; setTimeout(analyzeRoute, 120); };
   $('#homeShowRoute').addEventListener('click', showRoute);
   $('#homeHot').addEventListener('click', showRoute);
   document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.go)));
@@ -1792,6 +1849,14 @@ async function renderHome(){
 })();
 
 /* ---------- 탭 메뉴 ---------- */
+// 내 경로 탭에서는 전체 결빙선을 흐리게 해서 내 길이 돋보이게 한다
+function iceFocus(on){
+  iceLayer.eachLayer(l => {
+    if(!l.setStyle) return;
+    if(l.options._op == null){ l.options._op = l.options.opacity; l.options._fop = l.options.fillOpacity; }
+    l.setStyle(on ? { opacity: l.options._op * .22, fillOpacity: (l.options._fop || 0) * .22 } : { opacity: l.options._op, fillOpacity: l.options._fop });
+  });
+}
 function setTab(name){
   document.body.dataset.tab = name; quickToggle(false);
   document.querySelectorAll('.tabbar [data-tab]').forEach(b => { if(b.dataset.tab === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
@@ -1801,9 +1866,17 @@ function setTab(name){
   if(name === 'info') renderInfoWarnings();
   if(['map', 'route'].includes(name)) setTimeout(() => map.invalidateSize(), 50);
   const sheet = $('#sheet');
+  if($('#sheetTitle')) $('#sheetTitle').textContent = name === 'route' ? '🛣 내 경로 결빙 분석' : '방면별 결빙 현황';
+  iceFocus(name === 'route');
+  if(name === 'route') routeLayer.addTo(map); else map.removeLayer(routeLayer);
   if(name === 'route'){
     if(innerWidth < 900){ sheet.classList.add('open'); $('#grab').setAttribute('aria-expanded', 'true'); $('#grabHint').textContent = '접기 ▼'; }
-    setTimeout(() => document.querySelector('.route-box').scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+    $('#sheetBody').scrollTop = 0;
+    // 처음 들어오면 홈에서 고른 길로 바로 분석해서 '내 길' 화면을 보여 준다
+    if($('#routeRes').hidden && !setTab.noAuto){
+      if(trip && trip.fi !== trip.ti){ $('#routeFrom').value = trip.fi; $('#routeTo').value = trip.ti; }
+      setTimeout(() => { try { analyzeRoute(); } catch(e){} $('#sheetBody').scrollTop = 0; }, 120);   // 검색창이 보이게 맨 위로
+    }
   }
   if(name === 'map' && innerWidth < 900){ sheet.classList.remove('open'); $('#grab').setAttribute('aria-expanded', 'false'); $('#grabHint').textContent = '당겨서 펼치기 ▲'; }
 }
