@@ -56,6 +56,8 @@ a{color:var(--ice)}
 .layer{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:0 14px;border-radius:999px;
   border:1px solid var(--line);background:rgba(255,255,255,.96);color:var(--ink);font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(19,36,63,.15)}
 .layer[aria-pressed=true]{background:var(--ice);border-color:var(--ice);color:#fff}
+@media(max-width:480px){.layers{gap:4px}.layer{gap:3px;padding:0 9px;font-size:13px}}
+@media(max-width:360px){.layers{gap:3px}.layer{padding:0 7px;font-size:12.5px}.layer .ic{display:none}}   /* 작은 폰은 아이콘을 빼서 한 줄에 */   /* 폰에서 버튼 셋이 한 줄에 들어가게 */
 .layer small{font-size:11px;font-weight:800;padding:1px 6px;border-radius:6px;background:rgba(245,165,36,.2);color:var(--caution)}
 .layer[aria-pressed=true] small{background:rgba(255,255,255,.25);color:#fff}
 
@@ -405,8 +407,8 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
 
 <nav class="layers" aria-label="지도에 보일 자료">
   <button class="layer" type="button" data-layer="ice" aria-pressed="true">결빙 구간</button>
-  <button class="layer" type="button" data-layer="aws" aria-pressed="false">🌡 기온·안개</button>
-  <button class="layer" type="button" data-layer="rwis" aria-pressed="false">🛣 노면 실측</button>
+  <button class="layer" type="button" data-layer="aws" aria-pressed="false"><span class="ic">🌡</span>기온·안개</button>
+  <button class="layer" type="button" data-layer="rwis" aria-pressed="false"><span class="ic">🛣</span>고속도로 노면</button>
 </nav>
 
 <div class="legend" aria-label="범례">
@@ -1281,7 +1283,7 @@ function drawRwis(){
   rwData.forEach(s => {
     const old = obsAge(s.time) > STALE_T, lv = rwLevel(s);
     const html = `<div class="rw-tag lv-${lv}${old ? ' stale' : ''}"><b class="num">${s.tr == null ? '자료 없음' : T(s.tr)}</b><i></i></div>`;
-    L.marker([s.lat, s.lon], { icon: L.divIcon({ html, className: '', iconSize: [0, 0] }), title: `${s.name} 노면 실측`, zIndexOffset: 300 })
+    L.marker([s.lat, s.lon], { icon: L.divIcon({ html, className: '', iconSize: [0, 0] }), title: `${s.name} 고속도로 노면 실측`, zIndexOffset: 300 })
       .bindPopup(() => rwPopup(s), { maxWidth: 290, autoPanPaddingTopLeft: L.point(10, 120) }).addTo(rwisLayer);
   });
 }
