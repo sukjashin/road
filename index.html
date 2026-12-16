@@ -157,6 +157,19 @@ a{color:var(--ice)}
 .route-row{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center}
 .route-row select{min-width:0;height:42px;padding:0 8px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-size:14px}
 .route-row .swap{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--sub);cursor:pointer}
+.addr-box{position:relative;margin-top:8px}
+.addr-box input{width:100%;height:42px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-size:14px}
+.addr-list{list-style:none;margin:6px 0 0;padding:0;border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden}
+.addr-list[hidden]{display:none}
+.addr-list li{display:flex;align-items:center;gap:6px;padding:7px 8px 7px 12px;border-top:1px solid var(--line);font-size:14px;color:var(--ink)}
+.addr-list li:first-child{border-top:0}
+.addr-list li span{flex:1;min-width:0;word-break:keep-all}
+.addr-list li small{display:block;font-size:11px;color:var(--muted)}
+.addr-list li button{flex:none;min-width:48px;height:34px;padding:0 8px;border-radius:8px;border:1px solid var(--line);background:#f1f5fa;color:var(--ink);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.addr-list li button.to{background:#fdecec;border-color:#f6c4c5;color:#b42328}
+.addr-list li button.from{background:#e8f0fe;border-color:#c3d5fb;color:#1d4ed8}
+.addr-list li.msg{display:block;color:var(--muted);font-size:13px}
+.addr-hint{margin:4px 2px 0;font-size:12px;color:var(--muted)}
 .route-go{width:100%;min-height:44px;margin-top:8px;border:0;border-radius:10px;background:var(--ice);color:#fff;font:inherit;font-weight:800;cursor:pointer}
 .route-res{margin-top:10px;font-size:14px;color:var(--sub)}
 .route-res[hidden]{display:none}
@@ -385,6 +398,11 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
         <button class="swap" type="button" id="routeSwap" aria-label="출발지와 도착지 바꾸기">⇄</button>
         <select id="routeTo" aria-label="도착지"></select>
       </div>
+      <div class="addr-box">
+        <input id="addrQ" type="search" autocomplete="off" enterkeyhint="search" placeholder="🔍 주소·동네로 찾기 (예: 나주시 빛가람동)" aria-label="주소나 동네 이름으로 출발지·도착지 찾기" aria-controls="addrList">
+        <ul class="addr-list" id="addrList" hidden></ul>
+        <p class="addr-hint">광주·전남 읍·면·동 단위로 찾습니다. 찾은 곳을 출발 또는 도착으로 고르세요.</p>
+      </div>
       <button class="route-go" type="button" id="routeGo">경로 결빙 분석</button>
       <div class="route-res" id="routeRes" hidden></div>
     </section>
@@ -470,6 +488,7 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
 <script src="driver-data.js"></script>
 <script src="basemap.js"></script>
 <script src="aws-stations.js"></script>
+<script src="address-places.js"></script>
 <script src="road-map-config.js"></script>
 <script>
 const D = DRIVER_DATA;
@@ -631,6 +650,26 @@ const ROUTE_PLACES = [
   ['화순', 35.064, 126.987], ['곡성', 35.282, 127.292], ['보성', 34.771, 127.080], ['벌교', 34.840, 127.340],
   ['고흥', 34.611, 127.285], ['순천', 34.950, 127.487], ['여수', 34.760, 127.662], ['강진', 34.642, 126.767]
 ];
+/* 주소 검색으로 고른 곳은 ROUTE_PLACES 뒤에 붙이고 이 휴대폰에 기억해 둔다 (최대 12곳) */
+const BASE_PLACES = ROUTE_PLACES.length, MAX_CUSTOM = 12;
+try { (JSON.parse(localStorage.getItem('roadmap-places') || '[]') || []).slice(-MAX_CUSTOM).forEach(p => {
+  if(Array.isArray(p) && typeof p[0] === 'string' && isFinite(p[1]) && isFinite(p[2]) && p[1] > 33 && p[1] < 36 && p[2] > 125 && p[2] < 128) ROUTE_PLACES.push([p[0].slice(0, 40), +p[1], +p[2]]);
+}); } catch(e) {}
+const PLACE_SELECTS = ['#routeFrom', '#routeTo', '#tripFrom', '#tripTo'];
+function placeOption(sel, i){
+  const el = typeof sel === 'string' ? $(sel) : sel, o = new Option(ROUTE_PLACES[i][0], i);
+  if(i < BASE_PLACES){ el.add(o); return; }
+  let g = el.querySelector('optgroup'); if(!g){ g = document.createElement('optgroup'); g.label = '주소로 찾은 곳'; el.appendChild(g); }
+  g.appendChild(o);
+}
+function fillPlaces(sel){ ROUTE_PLACES.forEach((_, i) => placeOption(sel, i)); }
+function addPlace(label, lat, lon){
+  const have = ROUTE_PLACES.findIndex(p => p[0] === label); if(have >= 0) return have;
+  ROUTE_PLACES.push([label, lat, lon]); const i = ROUTE_PLACES.length - 1;
+  PLACE_SELECTS.forEach(s => placeOption(s, i));
+  try { localStorage.setItem('roadmap-places', JSON.stringify(ROUTE_PLACES.slice(BASE_PLACES).slice(-MAX_CUSTOM))); } catch(e) {}
+  return i;
+}
 const km = (a, b, c, d) => { const t = Math.PI / 180, x = (c - a) * t, y = (d - b) * t * Math.cos((a + c) / 2 * t); return 6371 * Math.hypot(x, y); };
 const fd = s => { const [y, m, d] = String(s).split('-'); return `${y}. ${+m}. ${+d}.`; };
 let ROUTE_NET = null;
@@ -694,10 +733,20 @@ function routeNet(){
   nodes.forEach((n, k) => { n.key = k; });
   return ROUTE_NET = { nodes, adj, virt };
 }
-function nearestNode(lat, lon){
-  let best = null, bd = 1e9;
-  routeNet().nodes.forEach((n, k) => { const d = km(lat, lon, n.lat, n.lon); if(d < bd){ bd = d; best = k; } });
+function nearestNode(lat, lon, mainOnly){
+  let best = null, bd = 1e9; const M = mainOnly ? mainComp() : null;
+  routeNet().nodes.forEach((n, k) => { if(M && !M.has(k)) return; const d = km(lat, lon, n.lat, n.lon); if(d < bd){ bd = d; best = k; } });
   return { key: best, dist: bd };
+}
+// 가장 큰 이어진 도로망 — 주소로 고른 곳이 따로 떨어진 짧은 관측 구간에 붙어 경로가 끊기면 여기로 다시 붙인다
+let MAIN_COMP = null;
+function mainComp(){
+  if(MAIN_COMP) return MAIN_COMP;
+  const { nodes, adj } = routeNet(), seen = new Set(); let big = new Set();
+  nodes.forEach((_, k) => { if(seen.has(k)) return; const c = new Set([k]), st = [k]; seen.add(k);
+    while(st.length){ const x = st.pop(); (adj.get(x) || new Map()).forEach((_, y) => { if(!seen.has(y)){ seen.add(y); c.add(y); st.push(y); } }); }
+    if(c.size > big.size) big = c; });
+  return MAIN_COMP = big;
 }
 function shortestPath(a, b){
   const { adj } = routeNet(), dist = new Map([[a, 0]]), prev = new Map(), done = new Set();
@@ -720,8 +769,9 @@ function analyzeRoute(){
   res.hidden = false;
   if(fi === ti){ res.innerHTML = '<p>출발지와 도착지를 다르게 골라 주세요.</p>'; return; }
   const [fn, fla, flo] = ROUTE_PLACES[fi], [tn, tla, tlo] = ROUTE_PLACES[ti];
-  const A = nearestNode(fla, flo), B = nearestNode(tla, tlo);
-  const path = shortestPath(A.key, B.key);
+  let A = nearestNode(fla, flo), B = nearestNode(tla, tlo);
+  let path = shortestPath(A.key, B.key);
+  if(!path){ A = nearestNode(fla, flo, true); B = nearestNode(tla, tlo, true); path = shortestPath(A.key, B.key); }
   routeLayer.clearLayers();
   if(!path){ res.innerHTML = '<p>두 곳을 잇는 관측 경로가 없습니다.</p>'; return; }
   const { nodes } = routeNet();
@@ -753,6 +803,13 @@ function analyzeRoute(){
   const dawnDays = new Set(); pts.forEach(n => n.days.forEach(d => dawnDays.add(d)));
   [[fla, flo, '출발 · ' + fn], [tla, tlo, '도착 · ' + tn]].forEach(([la, lo, t], i) =>
     L.marker([la, lo], { icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="route-pin ${i ? 'to' : 'from'}">${esc(t)}</div>` }) }).addTo(routeLayer));
+  // 주소로 고른 곳이 관측 도로에서 떨어져 있으면 가장 가까운 관측 도로까지 점선으로 잇고 안내한다
+  const far = [];
+  [[A, fla, flo, fn], [B, tla, tlo, tn]].forEach(([P, la, lo, nm]) => {
+    if(P.dist < 1.5) return; const n = nodes.get(P.key);
+    L.polyline([[la, lo], [n.lat, n.lon]], { color: '#5b6b84', weight: 3, opacity: .8, dashArray: '4 8', interactive: false }).addTo(routeLayer);
+    if(P.dist >= 5) far.push(`${esc(nm)}(약 ${Math.round(P.dist)}km)`);
+  });
   // 경로 1km 안의 상습 결빙지점, 3km 안의 AWS 지점
   const near = (la, lo, r) => pts.some(n => km(la, lo, n.lat, n.lon) < r);
   const hots = D.hotspots.filter(h => near(h.lat, h.lon, 1));
@@ -760,7 +817,7 @@ function analyzeRoute(){
   const coldAws = aws.filter(s => s.temp <= 0).length, fogAws = aws.filter(s => s.vis != null && s.vis < 1000).length;
   // 새벽 관측 구간이 3km도 안 되면 비율이 0km인데 100%처럼 나오므로 비율 대신 '—'로 보여 준다
   const obsKm = total - seg.none, thin = obsKm < 3, pctOf = v => obsKm ? Math.round(v / obsKm * 100) : 0;
-  map.fitBounds(L.latLngBounds(pts.map(n => [n.lat, n.lon])), { padding: [40, 40] });
+  map.fitBounds(L.latLngBounds(pts.map(n => [n.lat, n.lon]).concat([[fla, flo], [tla, tlo]])), { padding: [40, 40] });
   res.innerHTML = `
     <div class="big">
       <div><b class="num">${Math.round(total)}km</b><small>관측 경로 기준 거리</small></div>
@@ -772,6 +829,7 @@ function analyzeRoute(){
     </div>`}
     <ul>
       <li><b>${esc(fn)} → ${esc(tn)}</b> 새벽(4~8시) 관측 ${dawnDays.size}일: 위험 ${Math.round(seg.danger)}km · 주의 ${Math.round(seg.caution)}km · 안전 ${Math.round(seg.safe)}km${seg.none > 1 ? ` · 새벽 관측 없음 ${Math.round(seg.none)}km` : ''}${dawnDays.size && dawnDays.size < 3 ? ' <span style="color:var(--muted)">(관측일이 적어 참고용)</span>' : ''}</li>
+      ${far.length ? `<li>📍 ${far.join(', ')}은 관측차량이 달린 도로에서 떨어져 있어, 가장 가까운 관측 도로부터 분석했습니다.</li>` : ''}
       ${minT ? `<li>가장 차가웠던 노면: ${T(minT.t)} (${fd(minT.date)} ${esc(minT.hm)})</li>` : ''}
       <li>경로 1km 안 상습 결빙지점: <b>${hots.length}곳</b>${hots.length ? ' — ' + hots.slice(0, 3).map(h => esc(h.label)).join(', ') + (hots.length > 3 ? ' 등' : '') : ''}</li>
       ${aws.length ? `<li>경로 주변 관측소 ${aws.length}곳: 지금 영하 ${coldAws}곳${fogAws ? ` · 안개 ${fogAws}곳` : ''}</li>` : `<li>🌡 기온·안개를 켜면 경로 주변 지금 날씨도 함께 봅니다.</li>`}
@@ -787,10 +845,66 @@ function analyzeRoute(){
 }
 (function routeUi(){
   const f = $('#routeFrom'), t = $('#routeTo');
-  ROUTE_PLACES.forEach(([n], i) => { f.add(new Option(n, i)); t.add(new Option(n, i)); });
+  fillPlaces(f); fillPlaces(t);
   f.value = 0; t.value = 10;   // 광주 도심 → 목포
   $('#routeSwap').addEventListener('click', () => { const v = f.value; f.value = t.value; t.value = v; });
   $('#routeGo').addEventListener('click', () => { try { analyzeRoute(); } catch(e){ $('#routeRes').hidden = false; $('#routeRes').textContent = '분석하지 못했습니다: ' + e.message; } });
+})();
+
+/* ---------- 주소·동네 검색 (내장 목록이라 인터넷 길찾기 API·인증키 없이 동작) ----------
+   address-places.js 의 광주·전남 시군구·읍면동 중심 좌표에서 찾는다. 번지·도로명까지는 모르므로 동네 단위로 잡는다. */
+const ADDR_NORM = s => String(s).replace(/광주광역시|광주시/g, '광주').replace(/전라남도|전남/g, ' ').replace(/[0-9\-~,.()·]+/g, ' ').trim();
+const ADDR_STEM = s => s.length > 2 ? s.replace(/(특별시|광역시|시|군|구|읍|면|동|리)$/, '') : s;
+const ADDR_IDX = (typeof ADDR_PLACES !== 'undefined' ? ADDR_PLACES : []).map(([sido, sgg, dong, lat, lon]) => {
+  const label = sido === '광주' ? `광주 ${sgg}${dong ? ' ' + dong : ''}` : `${sgg}${dong ? ' ' + dong : ''}`;
+  return { label, lat, lon, dong, keys: [sido, sgg, ADDR_STEM(sgg), dong, dong && ADDR_STEM(dong), dong && dong.replace(/[0-9]+(?=동$)/, '')].filter(Boolean) };
+});
+// 기존 출발지 이름(광주 첨단, 남악 등)도 찾을 수 있게 같이 넣는다
+ROUTE_PLACES.slice(0, BASE_PLACES).forEach(([n, lat, lon]) => ADDR_IDX.push({ label: n, lat, lon, dong: '', base: true, keys: n.split(' ') }));
+function addrHit(e, t){
+  const ts = ADDR_STEM(t); let best = 0;
+  const tr = t.length > 3 ? t.replace(/(대로|로|길)$/, '') : t;   // 도로명(빛가람로) → 동네(빛가람동)
+  e.keys.forEach(k => { if(k === t) best = Math.max(best, 4); else if(k === ts) best = Math.max(best, 3); else if(tr !== t && tr.length >= 2 && k.startsWith(tr)) best = Math.max(best, 2); else if(k.startsWith(ts)) best = Math.max(best, 2); else if(ts.length >= 2 && k.includes(ts)) best = Math.max(best, 1); });
+  return best;
+}
+function addrSearch(q){
+  const toks = ADDR_NORM(q).split(/\s+/).filter(Boolean);
+  if(!toks.length || ADDR_NORM(q).replace(/\s/g, '').length < 2) return { list: [], miss: [] };
+  // 모든 단어가 맞는 곳을 찾고, 없으면 못 맞춘 단어(도로명·번지·마을 이름)는 빼고 다시 찾는다
+  const score = use => ADDR_IDX.map(e => { let sc = 0; for(const t of use){ const h = addrHit(e, t); if(!h) return null; sc += h; }
+    return { e, sc: sc * 10 - (e.dong ? 1 : 0) }; }).filter(Boolean);
+  let miss = [], rows = score(toks);
+  if(!rows.length){
+    const ok = toks.filter(t => ADDR_IDX.some(e => addrHit(e, t)));
+    if(ok.length){ miss = toks.filter(t => !ok.includes(t)); rows = score(ok); }
+  }
+  rows.sort((a, b) => b.sc - a.sc || a.e.label.localeCompare(b.e.label, 'ko'));
+  const seen = new Set();
+  return { list: rows.map(r => r.e).filter(e => !seen.has(e.label) && seen.add(e.label)).slice(0, 8), miss };
+}
+(function addrUi(){
+  const q = $('#addrQ'), ul = $('#addrList'); if(!q) return;
+  let found = [];
+  const show = () => {
+    const v = q.value.trim(); if(!v){ ul.hidden = true; ul.innerHTML = ''; return; }
+    const r = addrSearch(v); found = r.list;
+    ul.innerHTML = found.length
+      ? (r.miss.length ? `<li class="msg">‘${esc(r.miss.join(' '))}’은(는) 몰라서 동네 단위로 찾았어요.</li>` : '') + found.map((e, i) => `<li><span>${esc(e.label)}${e.base ? '<small>기본 출발지</small>' : e.dong ? '' : '<small>시·군·구 중심</small>'}</span><button type="button" class="from" data-i="${i}" data-k="from" aria-label="${esc(e.label)} 출발지로">출발</button><button type="button" class="to" data-i="${i}" data-k="to" aria-label="${esc(e.label)} 도착지로">도착</button></li>`).join('')
+      : `<li class="msg">‘${esc(v)}’을(를) 찾지 못했어요. 시·군이나 읍·면·동 이름으로 찾아 주세요. (광주·전남만 가능)</li>`;
+    ul.hidden = false;
+  };
+  let tm = 0; q.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(show, 120); });
+  q.addEventListener('keydown', ev => { if(ev.key === 'Enter'){ ev.preventDefault(); show(); } });
+  ul.addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-i]'); if(!b) return;
+    const e = found[+b.dataset.i]; if(!e) return;
+    const i = e.base ? ROUTE_PLACES.findIndex(p => p[0] === e.label) : addPlace(e.label, e.lat, e.lon);
+    const isTo = b.dataset.k === 'to';
+    $(isTo ? '#routeTo' : '#routeFrom').value = i;
+    q.value = ''; show(); q.blur();
+    const other = $(isTo ? '#routeFrom' : '#routeTo');
+    toast(`${isTo ? '도착' : '출발'}: ${e.label}${+other.value === i ? ' — 반대쪽도 골라 주세요' : ' — ‘경로 결빙 분석’을 누르세요'}`);
+  });
 })();
 
 const list = $('#destList');
@@ -1418,11 +1532,12 @@ async function renderHome(){
 }
 (function homeUi(){
   const f = $('#tripFrom'), t = $('#tripTo'), w = $('#tripWhen');
-  ROUTE_PLACES.forEach(([n], i) => { f.add(new Option(n, i)); t.add(new Option(n, i)); });
+  fillPlaces(f); fillPlaces(t);
   const fillWhen = () => { const cur = w.value; w.innerHTML = ''; whenOptions().forEach(([v, label]) => w.add(new Option(label, v))); if(cur && [...w.options].some(o => o.value === cur)) w.value = cur; };
   fillWhen();
   let saved = {}; try { saved = JSON.parse(localStorage.getItem('roadmap-trip') || '{}'); } catch(e) {}
-  f.value = saved.fi ?? 0; t.value = saved.ti ?? 10; w.value = saved.w && [...w.options].some(o => o.value === saved.w) ? saved.w : (new Date().getHours() >= 9 ? '5' : 'now');
+  const okIdx = v => Number.isInteger(v) && v >= 0 && v < ROUTE_PLACES.length;
+  f.value = okIdx(saved.fi) ? saved.fi : 0; t.value = okIdx(saved.ti) ? saved.ti : 10; w.value = saved.w && [...w.options].some(o => o.value === saved.w) ? saved.w : (new Date().getHours() >= 9 ? '5' : 'now');
   const apply = () => {
     const opt = whenOptions().find(([v]) => v === w.value);
     trip = { fi: +f.value, ti: +t.value, when: opt ? opt[2] : null };
