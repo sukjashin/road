@@ -386,6 +386,12 @@ body[data-tab=route] .route-box{margin-top:0}
 .home-band .go{margin-left:auto;color:#fff;font-size:13px;font-weight:800;white-space:nowrap}
 .home-band.wrn-on{background:#fff;color:#c0262d;border-color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.15)}
 .home-band.wrn-on b,.home-band.wrn-on .go{color:#c0262d}
+.home-band.ice-on{background:#fff;color:#c0262d;border-color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.15);align-items:flex-start}
+.home-band.ice-on b{color:#c0262d;text-decoration:none}
+.home-band.ice-on small{color:#5b2326;opacity:1}
+.home-band.ice-on a{color:#1d4ed8;font-weight:700}
+.ice-chance{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:#fff1f1;border:1px solid #f3b4b6;color:#9b1c1f;font-size:14px}
+.ice-chance small{display:block;color:#5b2326;margin-top:2px}
 .home-band.wrn-pre{background:#fff7e6;color:#8a5300;border-color:#ffe3a8}
 .home-band.wrn-pre b,.home-band.wrn-pre .go{color:#8a5300}
 .home-band small{display:block;font-size:12px;opacity:.85;margin-top:2px}
@@ -459,6 +465,7 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
   <span class="aws-only">◆ 가시거리 관측소</span>
   <span class="rw-only"><i style="background:#22a06b;box-shadow:0 0 0 2px #334155"></i>고속도로 안전</span>
   <span class="rw-only"><i style="background:#9aa5b4;box-shadow:0 0 0 2px #334155"></i>근처 관측소 없음</span>
+  <span class="rw-only"><a href="https://rwis.kma.go.kr/ops/map-accident.do" target="_blank" rel="noopener" style="color:#1d4ed8;font-weight:700">🧊 고속도로 살얼음 지도 ↗</a></span>
   <span class="aws-only sub"><i class="dia" style="background:#ef4444"></i>1km 미만</span>
   <span class="aws-only sub"><i class="dia" style="background:#f59e0b"></i>1~5km</span>
   <span class="aws-only sub"><i class="dia" style="background:#2dd4bf"></i>5km 이상</span>
@@ -513,6 +520,7 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
     <div class="home-cap" id="homeCap">예상 노면온도 (이 길 가장 추운 곳)</div>
     <div class="home-big num" id="homeBig">—<small>℃</small></div>
     <div class="home-sub" id="homeSub"></div>
+    <div class="home-band ice-on" id="homeIce" hidden></div>
     <div class="home-hist" id="homeHist"></div>
     <div class="home-cards" id="homeCards">
       <div><span id="homeFcstLabel">출발 때 기온</span><b class="num" id="homeFcst">—</b><small id="homeFcstAt"></small></div>
@@ -912,6 +920,7 @@ function analyzeRoute(){
       <div><b class="d num">${thin ? '—' : pctOf(seg.danger) + '%'}</b><small>${thin ? '새벽 관측 거의 없음' : `새벽 결빙 위험 (${Math.round(seg.danger)}km)`}</small></div>
       <div><b class="d num">${minT ? T(minT.t) : '—'}</b><small>최저 노면온도</small></div>
     </div>
+    <div class="ice-chance" hidden></div>
     ${ov.html}
     ${far.length ? `<p class="note" style="margin:6px 0 0">📍 ${far.join(', ')}은 관측 도로에서 떨어져 있어 가까운 관측 도로부터 분석했어요.</p>` : ''}
     ${RWIS_URL ? '<p class="rw-now" hidden style="margin:8px 0 0;font-size:14px"></p>' : ''}
@@ -925,14 +934,36 @@ function analyzeRoute(){
       ${minT ? `<li>가장 차가웠던 노면: ${T(minT.t)} (${fd(minT.date)} ${esc(minT.hm)})</li>` : ''}
       ${hots.length ? '' : '<li>경로 1km 안 상습 결빙지점: 없음</li>'}
       ${RWIS_URL ? '<li class="rw-li">🛣 경로 주변 고속도로 노면 실측 확인 중…</li>' : ''}
+      <li class="ice-li">🧊 살얼음 판단 확인 중…</li>
       ${aws.length ? `<li>경로 주변 관측소 ${aws.length}곳: 지금 영하 ${coldAws}곳${fogAws ? ` · 안개 ${fogAws}곳` : ''}</li>` : `<li>🌡 기온·안개를 켜면 경로 주변 지금 날씨도 함께 봅니다.</li>`}
     </ul>
     <p class="note" style="margin-top:8px">빨강 번호 = 새벽(4~8시) 노면 −1℃ 이하가 잦았던 구간, 보라 번호 = 여러 날 반복해서 얼었던 상습 결빙지점. 기상청 관측차량이 달린 도로로 찾은 참고 경로라 실제 길안내 경로와 다를 수 있어요. 회색 점선은 광주 시내 구간(관측 없음)이에요. TMAP·네이버지도는 앱이 설치된 휴대폰에서 열려요.</p>
     <div class="route-links">
       <a href="https://www.weather.go.kr/w/special-report/overall.do" target="_blank" rel="noopener">⚠ 기상특보 보기</a>
       <a href="https://www.roadplus.co.kr" target="_blank" rel="noopener">🚚 로드플러스 교통정보</a>
+      <a href="${RWIS_ICE_URL}" target="_blank" rel="noopener">🧊 고속도로 살얼음 (도로기상정보)</a>
     </div></details>`;
   ov.bind(res);
+  // 살얼음 가능: 홈과 같은 출발 시각·같은 공식으로
+  (async () => {
+    const li = res.querySelector('.ice-li'), box = res.querySelector('.ice-chance');
+    const when = trip ? trip.when : null, wl = when ? $('#tripWhen').selectedOptions[0].textContent : '지금';
+    await Promise.race([ensureObs(), new Promise(r => setTimeout(r, 5000))]);
+    const fresh = awsData.filter(s => s.temp != null && obsAge(s.time) <= STALE_T && near(s.lat, s.lon, 5));
+    const fogs = awsData.filter(s => s.hasVis && s.vis != null && obsAge(s.visTime || s.time) <= STALE_V && near(s.lat, s.lon, 5));
+    const foggy = fogs.reduce((b, s) => !b || s.vis < b.vis ? s : b, null);
+    const fc = await routeForecast(pts, when), cold = fresh.reduce((b, s) => !b || s.temp < b.temp ? s : b, null);
+    const air = fc != null ? fc : cold ? cold.temp : null;
+    const fpCold = FP ? FP.cells.filter(c => near(c.lat, c.lon, FP.level === 'fine' ? 0.3 : 0.6)) : [];
+    const fpAdj = fpCold.length ? Math.max(-3, Math.min(...fpCold.map(c => c.dt * FP.stableSd))) : 0;
+    const road = air == null ? null : Math.round((air + ROAD_OFFSET + fpAdj) * 10) / 10;
+    if(!res.contains(li)) return;   // 그사이 다른 경로를 분석함
+    const ice = await iceChance(pts, when, road, fresh, foggy);
+    if(ice.on){ box.hidden = false; box.innerHTML = `🧊 <b>${esc(wl)} 살얼음 가능</b> · 예상 노면 ${T(road)}<small>${ice.why.map(esc).join(' · ')}</small>`; }
+    li.innerHTML = road == null ? '🧊 살얼음 판단: 예보·관측 자료가 없어 판단하지 못했어요.'
+      : `🧊 살얼음 판단 (${esc(wl)}): 예상 노면 ${T(road)}${ice.td != null ? ` · 이슬점 ${T(ice.td)}` : ''} → `
+        + (ice.on ? '<b style="color:#c0262d">살얼음 가능</b>' : ice.checked ? '노면은 차갑지만 물기 신호 없음' : '노면이 영상이라 걱정 적음');
+  })();
   const rwLi = res.querySelector('.rw-li');
   if(rwLi) ensureRwis().then(() => {
     const r = rwSummary(near);
@@ -1589,15 +1620,57 @@ async function loadRegFcst(){
   }
   return regFcstCache;
 }
+// 경로가 지나는 시군 예보구역
+function routeRegs(pts){
+  const regs = new Set();
+  pts.forEach((n, i) => { if(i % 3 && i !== pts.length - 1) return; let b = null, bd = 1e9; FCST_REGS.forEach(r => { const k = km(n.lat, n.lon, r[2], r[3]); if(k < bd){ bd = k; b = r; } }); regs.add(b[0]); });
+  return [...regs];
+}
+/* ---------- 살얼음 가능: 예상 노면온도 ≤ +1℃ 이고 물기 신호(① 앞선 비·눈 ② 그 무렵 비·눈 ③ 서리 ④ 안개)가 하나라도 있을 때 ---------- */
+const WET_POP = 60;
+// 이슬점(Magnus 식)
+const dewPoint = (t, h) => { const g = Math.log(h / 100) + 17.62 * t / (243.12 + t); return 243.12 * g / (17.62 - g); };
+// 예보의 비·눈 신호: pre = 출발 전 구간(전날 오후~밤), at = 출발 시각이 든 구간
+async function wetSignals(pts, when){
+  const t = when ? new Date(when) : new Date(), out = { pre: false, at: false };
+  try {
+    if(CFG.fcstRegUrl){
+      const c = await loadRegFcst(), d = new Date(t); if(d.getHours() >= 12) d.setDate(d.getDate() + 1);
+      const prev = new Date(d); prev.setDate(prev.getDate() - 1);
+      const regs = routeRegs(pts), wet = k => regs.some(r => { const w = c.wx[r]?.[k]; return w && (w.pty > 0 || (w.pop ?? 0) >= WET_POP); });
+      out.pre = wet(ymd(prev) + '1200'); out.at = wet(ymd(d) + '0000');
+    } else if(CFG.fcstUrl){
+      const sample = [pts[0], pts[Math.floor(pts.length / 2)], pts[pts.length - 1]], grids = [...new Set(sample.map(n => toGrid(n.lat, n.lon)))];
+      const j = await getJSON(`${CFG.fcstUrl.replace(/\/+$/, '')}/vfcst?g=${grids.join(';')}`), T0 = t.getTime();
+      grids.forEach(g => (Array.isArray(j[g]) ? j[g] : []).forEach(r => {
+        const dt = (new Date(r.time).getTime() - T0) / 36e5, w = (r.pty || 0) > 0 || (r.pop ?? 0) >= WET_POP;
+        if(!w) return; if(dt >= -12 && dt < -2) out.pre = true; else if(dt >= -2 && dt <= 1) out.at = true; }));
+    }
+  } catch(e){}
+  return out;
+}
+// road = 예상 노면온도, fresh = 경로 근처 최근(30분) 관측소, foggy = 가장 짧은 시정 관측소
+async function iceChance(pts, when, road, fresh, foggy){
+  const r = { on: false, road, why: [], td: null, checked: road != null && road <= D.criteria.caution };
+  const tds = fresh.filter(s => s.temp != null && s.hum != null && s.hum > 0).map(s => dewPoint(s.temp, s.hum)).sort((a, b) => a - b);
+  if(tds.length) r.td = Math.round(tds[Math.floor((tds.length - 1) / 2)] * 10) / 10;
+  if(!r.checked) return r;
+  const w = await wetSignals(pts, when);
+  if(w.pre) r.why.push('앞서 내린 비·눈으로 길이 젖어 있을 수 있어요');
+  if(w.at) r.why.push('그 무렵 비·눈 예보가 있어요');
+  if(r.td != null && road <= r.td) r.why.push(`습기가 많아 노면에 서리가 끼기 쉬워요 (이슬점 ${T(r.td)})`);
+  if(foggy && foggy.vis < 1000) r.why.push(`안개(${foggy.name} ${visTxt(foggy.vis)})로 노면이 젖기 쉬워요`);
+  r.on = r.why.length > 0;
+  return r;
+}
+const RWIS_ICE_URL = 'https://rwis.kma.go.kr/ops/map-accident.do';
 async function regionForecast(pts, when){
   try {
     await loadRegFcst();
     // 밤(12시 이후) 출발 → 다음 날 아침 최저, 아침(12시 전) 출발 → 그날 아침 최저
     const d = new Date(when); if(d.getHours() >= 12) d.setDate(d.getDate() + 1);
     const key = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}0000`;
-    const regs = new Set();
-    pts.forEach((n, i) => { if(i % 3 && i !== pts.length - 1) return; let b = null, bd = 1e9; FCST_REGS.forEach(r => { const k = km(n.lat, n.lon, r[2], r[3]); if(k < bd){ bd = k; b = r; } }); regs.add(b[0]); });
-    const temps = [...regs].map(r => regFcstCache.ta[r]?.[key]).filter(v => v != null);
+    const temps = routeRegs(pts).map(r => regFcstCache.ta[r]?.[key]).filter(v => v != null);
     return temps.length ? Math.min(...temps) : null;
   } catch(e){ return null; }
 }
@@ -1812,6 +1885,9 @@ async function renderHome(){
   else if(fc == null && !night){ level = 'none'; badge = '● 낮에는 녹아요'; text = '출발 시각을 골라 그 시각의 노면을 확인하세요.'; }
   else { level = 'safe'; badge = `● ${whenLabel} 결빙 걱정 적어요`; text = '그래도 다리 위와 그늘진 곳은 조심하세요.'; }
   if(foggy && foggy.vis < 1000) text += ' 안개로 앞이 잘 안 보이는 곳이 있어요.';
+  const ice = await iceChance(st.pts, when, road, freshT.filter(s => s.hum != null), foggy);
+  const ib = $('#homeIce'); ib.hidden = !ice.on;
+  if(ice.on) ib.innerHTML = `<span class="bi">🧊</span><span><b>${esc(whenLabel)} 살얼음 가능</b><small>${ice.why.map(esc).join(' · ')}</small><small>눈에 잘 안 보이는 얇은 얼음이에요. 다리 위·그늘진 곳은 서행하세요. 고속도로는 <a href="${RWIS_ICE_URL}" target="_blank" rel="noopener">도로기상정보 살얼음 지도 ↗</a></small></span>`;
   if(wrnOn && wrnOn.some(x => /대설|한파/.test(x.w.wrn))){
     text = `${wrnOn.map(x => wrnName(x.w)).join('·')} 발효 중이에요. ` + text;
     if(level === 'safe' || level === 'none' || level === 'hold'){ level = 'caution'; badge = `● ${wrnOn.map(x => wrnName(x.w)).join('·')} 발효 중`; }
@@ -1836,7 +1912,7 @@ async function renderHome(){
   if(foggy) setCard('#homeVis', visTxt(foggy.vis), (foggy.vis < 1000 ? '안개 주의 · ' : '') + foggy.name);
   else if(staleFog) setCard('#homeVis', visTxt(staleFog.vis), `${hm(staleFog.visTime || staleFog.time)} 관측 · 지연`, GRAY);
   else setCard('#homeVis', '—', ok === true && visGap ? '시정 자료 갱신 중 (매시 정각 직후)' : onRoute.some(s => s.hasVis) || ok !== true ? noObs : '이 길에 시정 관측소 없음');
-  $('#homeSrc').textContent = `예상 노면온도 = ${fc != null ? '기상청 단기예보 기온' : coldest ? '지금 가장 추운 관측소 기온' : '(자료 없음)'} ${ROAD_OFFSET}℃ (관측차량 새벽 기록에서 노면이 기온보다 낮았던 정도)${fpAdj ? ` ${fpAdj.toFixed(1)}℃ (이 길에서 주변보다 늘 차가운 곳 ${st.fpCold.length}곳의 편차)` : ''} · 기록: 기상청 관측차량 2023~2026년 겨울 새벽`;
+  $('#homeSrc').textContent = `살얼음 가능 = 예상 노면온도 +1℃ 이하 + 물기 신호(앞선 비·눈, 그 무렵 비·눈, 노면 ≤ 이슬점, 안개) 하나 이상 · 예상 노면온도 = ${fc != null ? '기상청 단기예보 기온' : coldest ? '지금 가장 추운 관측소 기온' : '(자료 없음)'} ${ROAD_OFFSET}℃ (관측차량 새벽 기록에서 노면이 기온보다 낮았던 정도)${fpAdj ? ` ${fpAdj.toFixed(1)}℃ (이 길에서 주변보다 늘 차가운 곳 ${st.fpCold.length}곳의 편차)` : ''} · 기록: 기상청 관측차량 2023~2026년 겨울 새벽`;
 }
 (function homeUi(){
   const f = $('#tripFrom'), t = $('#tripTo'), w = $('#tripWhen');
