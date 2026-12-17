@@ -949,16 +949,16 @@ function analyzeRoute(){
     const li = res.querySelector('.ice-li'), box = res.querySelector('.ice-chance');
     const when = trip ? trip.when : null, wl = when ? $('#tripWhen').selectedOptions[0].textContent : '지금';
     await Promise.race([ensureObs(), new Promise(r => setTimeout(r, 5000))]);
-    const fresh = awsData.filter(s => s.temp != null && obsAge(s.time) <= STALE_T && near(s.lat, s.lon, 5));
+    const fresh = awsData.filter(s => roadStn(s) && s.temp != null && obsAge(s.time) <= STALE_T && near(s.lat, s.lon, 5));
     const fogs = awsData.filter(s => s.hasVis && s.vis != null && obsAge(s.visTime || s.time) <= STALE_V && near(s.lat, s.lon, 5));
     const foggy = fogs.reduce((b, s) => !b || s.vis < b.vis ? s : b, null);
     const cold = fresh.reduce((b, s) => !b || s.temp < b.temp ? s : b, null);
     const fpCold = FP ? FP.cells.filter(c => near(c.lat, c.lon, FP.level === 'fine' ? 0.3 : 0.6)) : [];
     const fpAdj = fpCold.length ? Math.max(-3, Math.min(...fpCold.map(c => c.dt * FP.stableSd))) : 0;
     const est = await routeRoadEst(pts, when, cold ? cold.temp : null);
-    const road = est == null ? null : Math.round((est.road + fpAdj) * 10) / 10;
+    const road = est == null ? null : Math.round((est.road + (est.day ? 0 : fpAdj)) * 10) / 10;
     if(!res.contains(li)) return;   // 그사이 다른 경로를 분석함
-    const ice = await iceChance(pts, when, road, fresh, foggy);
+    const ice = await iceChance(pts, when, road, fresh, foggy, est ? est.air : null);
     if(ice.on){ box.hidden = false; box.innerHTML = `🧊 <b>${esc(wl)} 살얼음 가능</b> · 예상 노면 ${T(road)}<small>${ice.why.map(esc).join(' · ')}</small>`; }
     li.innerHTML = road == null ? '🧊 살얼음 판단: 예보·관측 자료가 없어 판단하지 못했어요.'
       : `🧊 살얼음 판단 (${esc(wl)}): 예상 노면 ${T(road)} (가장 추운 곳 ${esc(est.place)}, ${esc(est.src === 'fc' ? est.reg + ' 예보' : '지금 관측')} 기온 ${T(est.air)}${est.shift ? `, 구간 보정 ${est.shift > 0 ? '+' : '−'}${Math.abs(est.shift).toFixed(1)}℃` : ''})${ice.td != null ? ` · 이슬점 ${T(ice.td)}` : ''} → `
@@ -1248,6 +1248,9 @@ async function getJSON(url, ms = 12000){
 }
 
 let awsData = [], awsTimer = 0, awsAt = 0, visGap = false;
+// 산꼭대기 관측소(차가 다니는 길이 아님) — 지도에는 보이되 '내 길' 노면 판단에는 쓰지 않는다
+const NOT_ROAD_STN = new Set(['316']);   // 무등산(송신소, 해발 약 1,100m)
+const roadStn = s => !NOT_ROAD_STN.has(String(s.id));
 // 자료가 이보다 오래되면 '지연'으로 본다: 1분 기온 30분, 시간 시정 2시간
 const STALE_T = 30, STALE_V = 120;
 const obsAge = t => { const d = new Date(String(t || '').replace(' ', 'T')).getTime(); return isNaN(d) ? Infinity : (Date.now() - d) / 60000; };
@@ -1602,17 +1605,19 @@ async function routeRoadEst(pts, when, nowAir){
   let regAir = null, fc = null;
   if(when && CFG.fcstRegUrl){ try { regAir = await regionAirMap(when); } catch(e){} }
   else if(when) fc = await routeForecast(pts, when);
+  // 낮(9~17시)에 '지금 출발'을 지금 관측 기온으로 볼 때는 새벽 보정(밤에 노면이 식는 정도)을 빼지 않는다
+  const h = new Date().getHours(), day = !when && h >= 9 && h < 18;
   const shift = localShift(pts); let best = null;
   pts.forEach((n, i) => {
     const reg = nearestReg(n), ra = regAir ? regAir[reg[0]] : null;
     const air = ra ? ra.t : fc != null ? fc : nowAir; if(air == null) return;
-    const v = air + ROAD_OFFSET + shift[i];
-    if(!best || v < best.v) best = { v, i, air, reg, ra, sh: shift[i] };
+    const v = day ? air : air + ROAD_OFFSET + shift[i];
+    if(!best || v < best.v) best = { v, i, air, reg, ra, sh: day ? 0 : shift[i] };
   });
   if(!best) return null;
   const n = pts[best.i];
   return { road: Math.round(best.v * 10) / 10, air: Math.round(best.air * 10) / 10, reg: best.reg[1], ra: best.ra, shift: Math.round(best.sh * 10) / 10,
-    place: whereLabel(n.lat, n.lon), lat: n.lat, lon: n.lon, src: best.ra || fc != null ? 'fc' : 'obs' };
+    place: whereLabel(n.lat, n.lon), lat: n.lat, lon: n.lon, src: best.ra || fc != null ? 'fc' : 'obs', day };
 }
 // 출발 시각 고르기: 지금, 그리고 다가오는 새벽 4·5·6시와 아침 7시
 function whenOptions(){
@@ -1679,25 +1684,31 @@ const WET_POP = 60;
 const dewPoint = (t, h) => { const g = Math.log(h / 100) + 17.62 * t / (243.12 + t); return 243.12 * g / (17.62 - g); };
 // 예보의 비·눈 신호: pre = 출발 전 구간(전날 오후~밤), at = 출발 시각이 든 구간
 async function wetSignals(pts, when){
-  const t = when ? new Date(when) : new Date(), out = { pre: false, at: false };
+  const t = when ? new Date(when) : new Date(), out = { pre: false, at: false, clear: null };
   try {
     if(CFG.fcstRegUrl){
       const c = await loadRegFcst(), d = new Date(t); if(d.getHours() >= 12) d.setDate(d.getDate() + 1);
       const prev = new Date(d); prev.setDate(prev.getDate() - 1);
       const regs = routeRegs(pts), wet = k => regs.some(r => { const w = c.wx[r]?.[k]; return w && (w.pty > 0 || (w.pop ?? 0) >= WET_POP); });
       out.pre = wet(ymd(prev) + '1200'); out.at = wet(ymd(d) + '0000');
+      const skies = regs.map(r => c.wx[r]?.[ymd(d) + '0000']?.sky).filter(v => v != null);
+      if(skies.length) out.clear = skies.some(v => v <= 2);
     } else if(CFG.fcstUrl){
       const sample = [pts[0], pts[Math.floor(pts.length / 2)], pts[pts.length - 1]], grids = [...new Set(sample.map(n => toGrid(n.lat, n.lon)))];
       const j = await getJSON(`${CFG.fcstUrl.replace(/\/+$/, '')}/vfcst?g=${grids.join(';')}`), T0 = t.getTime();
       grids.forEach(g => (Array.isArray(j[g]) ? j[g] : []).forEach(r => {
         const dt = (new Date(r.time).getTime() - T0) / 36e5, w = (r.pty || 0) > 0 || (r.pop ?? 0) >= WET_POP;
+        if(r.sky != null && dt >= -2 && dt <= 1) out.clear = (out.clear || false) || r.sky <= 2;
         if(!w) return; if(dt >= -12 && dt < -2) out.pre = true; else if(dt >= -2 && dt <= 1) out.at = true; }));
     }
   } catch(e){}
   return out;
 }
 // road = 예상 노면온도, fresh = 경로 근처 최근(30분) 관측소, foggy = 가장 짧은 시정 관측소
-async function iceChance(pts, when, road, fresh, foggy){
+// 서리: 출발이 3시간 안이면 지금 이슬점으로(노면 ≤ 이슬점 − 0.5℃),
+//       그보다 뒤면 지금 습도가 그때까지 간다고 볼 수 없어 '그 무렵 맑음·구름조금 + 노면 0℃ 이하 + 이슬점이 그때 기온 −2℃ 이상'일 때만
+const FROST_NEAR_H = 3;
+async function iceChance(pts, when, road, fresh, foggy, air){
   const r = { on: false, road, why: [], td: null, checked: road != null && road <= D.criteria.caution };
   const tds = fresh.filter(s => s.temp != null && s.hum != null && s.hum > 0).map(s => dewPoint(s.temp, s.hum)).sort((a, b) => a - b);
   if(tds.length) r.td = Math.round(tds[Math.floor((tds.length - 1) / 2)] * 10) / 10;
@@ -1705,7 +1716,10 @@ async function iceChance(pts, when, road, fresh, foggy){
   const w = await wetSignals(pts, when);
   if(w.pre) r.why.push('앞서 내린 비·눈으로 길이 젖어 있을 수 있어요');
   if(w.at) r.why.push('그 무렵 비·눈 예보가 있어요');
-  if(r.td != null && road <= r.td) r.why.push(`습기가 많아 노면에 서리가 끼기 쉬워요 (이슬점 ${T(r.td)})`);
+  const soon = !when || (new Date(when) - Date.now()) / 36e5 <= FROST_NEAR_H;
+  const frost = r.td != null && (soon ? road <= r.td - 0.5
+    : w.clear !== false && road <= 0 && (air == null || r.td >= air - 2));
+  if(frost) r.why.push(soon ? `습기가 많아 노면에 서리가 끼기 쉬워요 (이슬점 ${T(r.td)})` : `맑고 습한 밤이라 노면에 서리가 끼기 쉬워요 (지금 이슬점 ${T(r.td)})`);
   if(foggy && foggy.vis < 1000) r.why.push(`안개(${foggy.name} ${visTxt(foggy.vis)})로 노면이 젖기 쉬워요`);
   r.on = r.why.length > 0;
   return r;
@@ -1906,13 +1920,13 @@ async function renderHome(){
   if(ok === false || (fc == null && when)) renderHome.retry = setTimeout(() => { if(!$('#homeView').hidden) renderHome(); }, 3 * 60000);
   const wrnOn = renderWarnings(wrns, st.pts);
   // 결측(−99.9)·지연 자료는 판단에 쓰지 않는다. 지연 자료는 회색으로 '지연'이라고만 보여 준다
-  const onRoute = ok ? awsData.filter(s => st.near(s.lat, s.lon, 5)) : [];
+  const onRoute = ok ? awsData.filter(s => roadStn(s) && st.near(s.lat, s.lon, 5)) : [];
   const minBy = (a, k) => a.reduce((b, s) => !b || s[k] < b[k] ? s : b, null);
   const withT = onRoute.filter(s => s.temp != null), freshT = withT.filter(s => obsAge(s.time) <= STALE_T);
   const coldest = minBy(freshT, 'temp'), staleCold = coldest ? null : minBy(withT, 'temp');
   const visAll = onRoute.filter(s => s.hasVis && s.vis != null), visFresh = visAll.filter(s => obsAge(s.visTime || s.time) <= STALE_V);
   const foggy = minBy(visFresh, 'vis'), staleFog = foggy ? null : minBy(visAll, 'vis');
-  const routeStn = STATIONS.filter(s => st.near(s.lat, s.lon, 5)).length;
+  const routeStn = STATIONS.filter(s => roadStn(s) && st.near(s.lat, s.lon, 5)).length;
   const missN = Math.max(0, routeStn - freshT.length);
   // 판단은 '예상 노면온도' 하나로: 출발 시각 예보 기온(없으면 지금 가장 추운 관측소) + 새벽 노면 보정
   const nowH = new Date().getHours(), night = nowH >= 18 || nowH < 9;
@@ -1921,7 +1935,7 @@ async function renderHome(){
   // 경로 위 지점마다 (그 시군 출발 시각 기온 + 새벽 노면 보정 + 구간 보정)을 구해 가장 낮은 곳을 쓴다
   const est = await routeRoadEst(st.pts, when, coldest ? coldest.temp : null);
   if(est) fc = est.src === 'fc' ? est.air : null;
-  const road = est == null ? null : Math.round((est.road + fpAdj) * 10) / 10;
+  const road = est == null ? null : Math.round((est.road + (est.day ? 0 : fpAdj)) * 10) / 10;
   const whenLabel = when ? $('#tripWhen').selectedOptions[0].textContent : '지금';
   $('#homeCap').textContent = `${whenLabel} 예상 노면온도 (가장 추운 곳: ${est ? est.place : '이 길'})`;
   $('#homeBig').innerHTML = road == null ? `<span class="big-na">${ok === null ? '확인 중' : '자료 없음'}</span>` : `${road > 0 ? '+' : road < 0 ? '−' : ''}${Math.abs(road).toFixed(1)}<small>℃</small>`;
@@ -1934,7 +1948,7 @@ async function renderHome(){
   else if(fc == null && !night){ level = 'none'; badge = '● 낮에는 녹아요'; text = '출발 시각을 골라 그 시각의 노면을 확인하세요.'; }
   else { level = 'safe'; badge = `● ${whenLabel} 결빙 걱정 적어요`; text = '그래도 다리 위와 그늘진 곳은 조심하세요.'; }
   if(foggy && foggy.vis < 1000) text += ' 안개로 앞이 잘 안 보이는 곳이 있어요.';
-  const ice = await iceChance(st.pts, when, road, freshT.filter(s => s.hum != null), foggy);
+  const ice = await iceChance(st.pts, when, road, freshT.filter(s => s.hum != null), foggy, est ? est.air : null);
   const ib = $('#homeIce'); ib.hidden = !ice.on;
   if(ice.on) ib.innerHTML = `<span class="bi">🧊</span><span><b>${esc(whenLabel)} 살얼음 가능</b><small>${ice.why.map(esc).join(' · ')}</small><small>눈에 잘 안 보이는 얇은 얼음이에요. 다리 위·그늘진 곳은 서행하세요. 고속도로는 <a href="${RWIS_ICE_URL}" target="_blank" rel="noopener">도로기상정보 살얼음 지도 ↗</a></small></span>`;
   if(wrnOn && wrnOn.some(x => /대설|한파/.test(x.w.wrn))){
@@ -1961,7 +1975,7 @@ async function renderHome(){
   if(foggy) setCard('#homeVis', visTxt(foggy.vis), (foggy.vis < 1000 ? '안개 주의 · ' : '') + foggy.name);
   else if(staleFog) setCard('#homeVis', visTxt(staleFog.vis), `${hm(staleFog.visTime || staleFog.time)} 관측 · 지연`, GRAY);
   else setCard('#homeVis', '—', ok === true && visGap ? '시정 자료 갱신 중 (매시 정각 직후)' : onRoute.some(s => s.hasVis) || ok !== true ? noObs : '이 길에 시정 관측소 없음');
-  $('#homeSrc').textContent = (est ? `이번 계산: ${est.place} — ${est.src === 'fc' ? `${est.reg} 예보 기온` : '지금 가장 추운 관측소 기온'} ${T(est.air)}${est.ra && est.ra.f ? ` (아침 최저 ${T(est.ra.mn)}·낮 최고 ${T(est.ra.mx)} 사이를 출발 시각으로 추정)` : ''} ${ROAD_OFFSET}℃ (새벽 노면 보정)${est.shift ? ` ${est.shift > 0 ? '+' : '−'}${Math.abs(est.shift).toFixed(1)}℃ (이 구간은 새벽 노면이 다른 도로보다 ${Math.abs(est.shift).toFixed(1)}℃ ${est.shift < 0 ? '더 차가웠음' : '덜 차가웠음'})` : ''} = ${T(road)} · ` : '') + `살얼음 가능 = 예상 노면온도 +1℃ 이하 + 물기 신호(앞선 비·눈, 그 무렵 비·눈, 노면 ≤ 이슬점, 안개) 하나 이상 · 예상 노면온도 = ${fc != null ? '기상청 단기예보 기온' : coldest ? '지금 가장 추운 관측소 기온' : '(자료 없음)'} ${ROAD_OFFSET}℃ (관측차량 새벽 기록에서 노면이 기온보다 낮았던 정도)${fpAdj ? ` ${fpAdj.toFixed(1)}℃ (이 길에서 주변보다 늘 차가운 곳 ${st.fpCold.length}곳의 편차)` : ''} · 기록: 기상청 관측차량 2023~2026년 겨울 새벽`;
+  $('#homeSrc').textContent = (est ? `이번 계산: ${est.place} — ${est.src === 'fc' ? `${est.reg} 예보 기온` : '지금 가장 추운 관측소 기온'} ${T(est.air)}${est.ra && est.ra.f ? ` (아침 최저 ${T(est.ra.mn)}·낮 최고 ${T(est.ra.mx)} 사이를 출발 시각으로 추정)` : ''}${est.day ? ' (낮이라 새벽 노면 보정 없음)' : ` ${ROAD_OFFSET}℃ (새벽 노면 보정)`}${est.shift ? ` ${est.shift > 0 ? '+' : '−'}${Math.abs(est.shift).toFixed(1)}℃ (이 구간은 새벽 노면이 다른 도로보다 ${Math.abs(est.shift).toFixed(1)}℃ ${est.shift < 0 ? '더 차가웠음' : '덜 차가웠음'})` : ''} = ${T(road)} · ` : '') + `살얼음 가능 = 예상 노면온도 +1℃ 이하 + 물기 신호(앞선 비·눈, 그 무렵 비·눈, 서리, 안개) 하나 이상 · 서리 = 3시간 안 출발은 노면 ≤ 지금 이슬점 −0.5℃, 그 뒤 출발은 맑음·구름조금 + 노면 0℃ 이하 + 습함 · 예상 노면온도 = ${fc != null ? '기상청 단기예보 기온' : coldest ? '지금 가장 추운 관측소 기온' : '(자료 없음)'} ${ROAD_OFFSET}℃ (관측차량 새벽 기록에서 노면이 기온보다 낮았던 정도)${fpAdj && !(est && est.day) ? ` ${fpAdj.toFixed(1)}℃ (이 길에서 주변보다 늘 차가운 곳 ${st.fpCold.length}곳의 편차)` : ''} · 기록: 기상청 관측차량 2023~2026년 겨울 새벽`;
 }
 (function homeUi(){
   const f = $('#tripFrom'), t = $('#tripTo'), w = $('#tripWhen');
