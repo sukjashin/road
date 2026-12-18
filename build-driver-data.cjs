@@ -1,10 +1,10 @@
 // 화물운전자용 안내 화면(guide.html)에 쓸 요약 자료를 만든다.
-// 입력: road-observations.js (build-observations.cjs가 만든 내장 관측자료)
+// 입력: road-observations-*.js + road-observations.js (build-observations.cjs가 만든 내장 관측자료)
 // 출력: driver-data.js  — 실행: node build-driver-data.cjs
 const fs = require('fs');
 const path = require('path');
 
-const src = fs.readFileSync(path.join(__dirname, 'road-observations.js'), 'utf8');
+const src = require('./build-observations.cjs').loadBundleSource();   // road-observations-1.js … 조각 + road-observations.js
 const OBS = new Function(src + '\nreturn BUILTIN_OBSERVATIONS;')();
 
 /* 판정 기준 — guide.html / map.html과 같다 */
