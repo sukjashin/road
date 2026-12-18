@@ -225,24 +225,22 @@ async function xlsxToCsv(buffer, inflateRaw){
 
 // ---- 관측파일 묶음 -> 내장자료 항목 ----
 // files: [{ name, target, data(ArrayBuffer|Uint8Array) }]
-// 1) 같은 날 real(초 단위 원시) 파일이 있으면 aws(1분) 파일은 건너뜀 - 같은 주행을 두 번 세지 않고 더 촘촘한 자료를 쓰기 위해
+// 1) 같은 날 real(초 단위 원시) 파일이 있으면 그것을 우선 쓰고, 1초 자료가 비는 분(결측·위치 없음)만 aws(1분) 행으로 채움
 // 2) xlsx·다른 열 형식은 AWS 형식으로 변환
 // 3) 누적 덤프처럼 같은 시각이 여러 파일에 있으면 한 번만 (큰 파일부터 채택)
 // 4) 15분 넘게 끊기면 다른 주행으로 나눔 (일출전/일출후 등)
 const TRIP_GAP_MIN = 15;
 const MIN_TRIP_ROWS = 10;
-// 같은 날 real(1초) 파일이 있으면 aws(1분) 파일은 건너뛴다(같은 주행이고, 1분 자료도 끊긴 구간이 같아 메울 것이 없음).
+// 같은 날 real(1초) 파일이 있으면 1초 자료를 우선 쓰고, 1초 자료에 쓸 만한 행이 하나도 없는 '분'만 aws(1분) 행으로 메운다(같은 주행을 두 번 세지 않음).
 // opts.preferReal: 분석용 — 초 단위 자료를 줄이지 않는다(화면용은 10초 대표값)
 async function prepareObservationEntries(files, inflateRaw, opts = {}){
   const preferReal = !!opts.preferReal, sec = preferReal ? 1 : RESAMPLE_SEC;
   const skipped = [];
   const realKeys = new Set(files.map(f => `${f.target}::${f.name.replace(/_real_/i, '_@_')}`).filter(k => k.includes('_@_')));
-  const parsed = [];
+  const parsed = [], fills = new Map();
   for(const f of files){
-    if(/_aws_/i.test(f.name) && realKeys.has(`${f.target}::${f.name.replace(/_aws_/i, '_@_')}`)){
-      skipped.push({ name: f.name, reason: '같은 날 1초(real) 파일이 있어 그것을 씀' });
-      continue;
-    }
+    const fillKey = /_aws_/i.test(f.name) ? `${f.target}::${f.name.replace(/_aws_/i, '_@_')}` : null;
+    const isFill = fillKey && realKeys.has(fillKey);
     let text;
     try {
       text = /\.xlsx$/i.test(f.name) ? await xlsxToCsv(f.data, inflateRaw) : decodeObservationBuffer(f.data);
@@ -255,12 +253,26 @@ async function prepareObservationEntries(files, inflateRaw, opts = {}){
     const head = lines.find(l => l.startsWith('#')) || '';
     let data = lines.filter(l => /^\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}/.test(l) && isUsableAwsLine(l));
     data = cleanDenseLines(data, sec);
+    if(isFill && data.length){ fills.set(fillKey, { name: f.name, file: f, head, data }); continue; }
     if(!data.length){
       skipped.push({ name: f.name, reason: '위치·노면온도가 있는 관측 행이 없음(고정 관측소 자료이거나 지원하지 않는 형식)' });
       continue;
     }
     parsed.push({ file: f, head, data });
   }
+
+  // 1초 자료가 비는 분을 같은 날 1분 자료로 메운다
+  parsed.forEach(p => {
+    const key = `${p.file.target}::${p.file.name.replace(/_real_/i, '_@_')}`, fill = fills.get(key);
+    if(!fill) return;
+    fills.delete(key);
+    const minuteOf = l => Math.floor(lineMs(l.split(',')[0]) / 60000);
+    const covered = new Set(p.data.map(minuteOf));
+    const add = fill.data.filter(l => !covered.has(minuteOf(l)));
+    p.data = p.data.concat(add);
+    skipped.push({ name: fill.name, reason: add.length ? `1초(real) 자료 우선 · 1초 자료가 빈 ${add.length}분만 이 1분 자료로 채움` : '1초(real) 자료 우선 · 1초 자료에 빈 분이 없어 채울 것 없음' });
+  });
+  fills.forEach(f => parsed.push({ file: f.file, head: f.head, data: f.data }));   // 1초 파일에 쓸 행이 없으면 1분 자료를 그대로 쓴다
 
   const entries = [];
   const byTarget = new Map();
