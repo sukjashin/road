@@ -1,10 +1,10 @@
 // 화물운전자용 안내 화면(guide.html)에 쓸 요약 자료를 만든다.
-// 입력: road-observations.js (build-observations.cjs가 만든 내장 관측자료)
+// 입력: road-observations-*.js + road-observations.js (build-observations.cjs가 만든 내장 관측자료)
 // 출력: driver-data.js  — 실행: node build-driver-data.cjs
 const fs = require('fs');
 const path = require('path');
 
-const src = fs.readFileSync(path.join(__dirname, 'road-observations.js'), 'utf8');
+const src = require('./build-observations.cjs').loadBundleSource();   // road-observations-1.js … 조각 + road-observations.js
 const OBS = new Function(src + '\nreturn BUILTIN_OBSERVATIONS;')();
 
 /* 판정 기준 — guide.html / map.html과 같다 */
@@ -281,10 +281,14 @@ const corridors = CORRIDORS.map(c => {
   };
 });
 
+/* ---- 노면온도 편차(열 지문) — 계산법은 fingerprint.cjs 머리말 참고 ---- */
+require('./fingerprint.cjs').buildFingerprint(__dirname, { parseRows, isBreak, km, labelOf }).then(fingerprint => {
+const fp = fingerprint, lv = (n, l) => `${n} ${l.drives}회·쌍 ${l.pairs}개·반복성 r=${l.medianR}${l.ready ? '(사용)' : ''}·후보 ${l.cells.length}곳`;
+console.log(`노면온도 편차: 1초 자료 ${fp.sources.dense}회·1분 자료 ${fp.sources.sparse}회 | ${lv('100m칸', fp.fine)} | ${lv('500m칸', fp.coarse)} → ${fp.use ? fp.use + ' 화면 사용' : '아직 점검만(화면 변화 없음)'}`);
 const out = {
   generated: new Date().toISOString().slice(0, 10),
   criteria: { danger: DANGER, caution: CAUTION },
-  overall, years, hours, dawn, day, corridors, hotspots, firstDanger, perDrive, tracks
+  overall, years, hours, dawn, day, corridors, hotspots, firstDanger, perDrive, tracks, fingerprint
 };
 fs.writeFileSync(path.join(__dirname, 'driver-data.js'),
   '// 화물운전자 안내 화면용 요약 자료. build-driver-data.cjs가 만든다 — 직접 고치지 마세요.\nconst DRIVER_DATA = ' + JSON.stringify(out) + ';\n');
@@ -300,3 +304,5 @@ if(process.argv.includes('--report')){
   console.log('DRIVES'); perDrive.forEach(d => console.log('  ', d.date, d.start + '-' + d.end, d.km + 'km', 'danger', d.dangerPct, 'caution', d.cautionPct, 'hidden', d.hiddenPct, 'min', d.minRoad, d.minAt && d.minAt.place, '|', d.places.join('>')));
 }
 console.log('driver-data.js 작성 완료 — 주행', drives.length, '건, 상습구간', hotspots.length, '곳, 크기', fs.statSync(path.join(__dirname, 'driver-data.js')).size, 'bytes');
+
+});

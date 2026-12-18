@@ -1,4 +1,4 @@
-// GET /api/vfcst?g=59,75;58,74 — 단기예보: 격자별 앞으로 약 3일, 1시간 간격 기온 (출발 시각 예상 기온용)
+// GET /api/vfcst?g=59,75;58,74 — 단기예보: 격자별 앞으로 약 3일, 1시간 간격 기온·하늘·강수 (출발 시각 예상 기온, 오늘 날씨용)
 import { vfcst, parseGrids, reply } from './_lib/kma.mjs';
 
 export async function GET(request){

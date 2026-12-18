@@ -83,7 +83,7 @@ node build-driver-data.cjs --report
    폴더에 읽을 수 있는 파일이 있는 이름은 내장자료가 **폴더 내용으로 통째로 교체**되고, 건너뛴 파일과 이유가 출력됩니다.
    지도 화면이 새 자료를 바로 읽도록 버전 값도 갱신됩니다.
 3. `node build-driver-data.cjs`로 첫 화면 수치도 갱신합니다.
-4. 바뀐 파일(`road-observations.js`, `driver-data.js`, `map.html`)을 커밋·업로드합니다.
+4. 바뀐 파일(`road-observations.js`와 조각 `road-observations-1.js`…(각 1MB 이하), `driver-data.js`, `map.html`)을 커밋·업로드합니다.
 
 그 밖의 명령:
 
