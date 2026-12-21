@@ -682,12 +682,12 @@ map.on('zoomend', zClass);
 const iceLayer = L.layerGroup().addTo(map);
 (function drawIce(){
   /* 같은 길을 여러 번(왕복·다른 날) 달리면 GPS 차이로 선이 두 줄로 겹쳐 보인다 →
-     ① 새벽(4~8시) 점을 모아, 다른 주행의 선에서 100m 안이고 방향이 같거나 반대면 '같은 길'로 본다
+     ① 새벽(4~8시) 점을 모아, 다른 주행의 선에서 150m 안이고 방향이 같거나 반대면 '같은 길'로 본다
      ② 긴 주행부터 그리고, 이미 그린 길과 겹치는 점은 다시 그리지 않는다(한 줄로)
      ③ 겹친 곳의 색은 그 자리를 지난 관측 중 가장 위험했던 값으로 칠한다 */
   const SEV = { safe: 0, caution: 1, danger: 2 }, SEVN = ['safe', 'caution', 'danger'];
   const dist = (a, b, c, d) => { const t = Math.PI / 180; return 6371 * Math.hypot((c - a) * t, (d - b) * t * Math.cos((a + c) / 2 * t)); };   // km()는 아래에서 정의되므로 따로 둔다
-  const R = .1, G = .0015;
+  const R = .15, G = .0015;
   const pts = [];
   D.tracks.forEach((t, ti) => {
     const arr = t.pts;
@@ -701,7 +701,7 @@ const iceLayer = L.layerGroup().addTo(map);
   });
   // 선분(같은 주행의 이웃한 두 점) 격자 — 점 간격이 200~300m라 점끼리가 아니라 '점과 선분' 거리로 같은 길인지 본다
   const segs = new Map();
-  for(let k = 1; k < pts.length; k++){ const a = pts[k - 1], b = pts[k]; if(a.ti !== b.ti || b.i !== a.i + 1 || dist(a.lat, a.lon, b.lat, b.lon) > 1) continue;
+  for(let k = 1; k < pts.length; k++){ const a = pts[k - 1], b = pts[k]; if(a.ti !== b.ti || b.i !== a.i + 1 || dist(a.lat, a.lon, b.lat, b.lon) > 2.5) continue;
     const sg = { ti: a.ti, a, b, sev: Math.max(a.sev, b.sev), hd: Math.atan2(b.lat - a.lat, (b.lon - a.lon) * Math.cos(a.lat * Math.PI / 180)) };
     for(let y = Math.floor(Math.min(a.lat, b.lat) / G); y <= Math.floor(Math.max(a.lat, b.lat) / G); y++)
       for(let x = Math.floor(Math.min(a.lon, b.lon) / G); x <= Math.floor(Math.max(a.lon, b.lon) / G); x++){ const k2 = y + ',' + x; (segs.get(k2) || segs.set(k2, []).get(k2)).push(sg); } }
