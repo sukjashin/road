@@ -28,6 +28,13 @@
 node build-driver-data.cjs --report
 ```
 
+결빙지도 선을 실제 도로 위로 맞추려면(맵매칭) `driver-data.js`를 만든 뒤 다음을 실행합니다. 결과는 `road-match.js`에 저장됩니다. 1초 자료는 그대로 두고, 1분 자료(1분 평균 위치라 굽은 길에서 안쪽으로 벗어남)만 1초 자료 길·OSM 도로를 따라 다시 그립니다. 도로망(Overture Maps, OpenStreetMap 기반)은 처음 한 번만 받아 `tools/.roads/`에 저장합니다.
+
+```
+pip install pyarrow fsspec aiohttp requests shapely numpy
+python3 tools/match-roads.py
+```
+
 ## GitHub 저장소에 현장 사진 제보 올리기
 
 이 사이트는 정적 GitHub Pages 사이트라 웹페이지에서 저장소에 직접 사진을 업로드하지 않습니다. 현장 사진과 제보를 저장소에 직접 추가하면, 사이트가 `road-reports.json`을 읽어 지도에 표시합니다.
