@@ -184,6 +184,7 @@ a{color:var(--ice)}
 .grab h2 #grabHint{font-size:13px;font-weight:700;color:var(--ice)}
 /* 결빙지도 탭 = 방면별 목록, 내 경로 탭 = 경로 분석만 */
 body:not([data-tab=route]) .route-box{display:none}
+body:not([data-tab=route]) .layer.route-only{display:none}   /* 기온·안개, 고속도로 노면은 '내 경로'에서만 */
 body[data-tab=route] #destList,body[data-tab=route] #sheetBody>.note{display:none}
 body[data-tab=route] .route-box h3{display:none}
 body[data-tab=route] .route-box{margin-top:0}
@@ -456,6 +457,8 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
 
 <nav class="layers" aria-label="지도에 보일 자료">
   <button class="layer" type="button" data-layer="ice" aria-pressed="true">결빙 구간</button>
+  <button class="layer route-only" type="button" data-layer="aws" aria-pressed="false"><span class="ic">🌡</span>기온·안개</button>
+  <button class="layer route-only" type="button" data-layer="rwis" aria-pressed="false"><span class="ic">🛣</span>고속도로 노면</button>
 </nav>
 
 <div class="legend" aria-label="범례">
@@ -2137,6 +2140,10 @@ function setTab(name){
   const sheet = $('#sheet');
   if($('#sheetTitle')) $('#sheetTitle').textContent = name === 'route' ? '🛣 내 경로 결빙 분석' : '방면별 결빙 현황';
   iceFocus(name === 'route');
+  // 기온·안개, 고속도로 노면은 '내 경로'에서만 보인다 — 결빙지도로 오면 숨기고, 다시 '내 경로'로 가면 켜 둔 것만 다시 보인다
+  ['aws', 'rwis'].forEach(k => { const on = name === 'route' && document.querySelector(`.layer[data-layer=${k}]`)?.getAttribute('aria-pressed') === 'true';
+    if(on) LAYERS[k].addTo(map); else map.removeLayer(LAYERS[k]);
+    document.querySelector('.legend').classList.toggle(k === 'aws' ? 'aws-on' : 'rw-on', on); });
   if(name === 'route') routeLayer.addTo(map); else map.removeLayer(routeLayer);
   if(name === 'route'){
     if(innerWidth < 900){ sheet.classList.add('open'); $('#grab').setAttribute('aria-expanded', 'true'); $('#grabHint').textContent = '접기 ▼'; }
