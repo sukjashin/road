@@ -691,10 +691,20 @@ const iceLayer = L.layerGroup().addTo(map);
   const pts = [];
   D.tracks.forEach((t, ti) => {
     const arr = t.pts;
-    arr.forEach((p, i) => {
+    // GPS 튐(앞뒤 점에서 600m 넘게 혼자 튀어나갔다 돌아온 점, 주로 출발 직후)은 뺀다. 나들목 급커브(다리 짧음)는 남긴다 — 지도에 삼각형·가시처럼 그려지므로
+    const spike = i => { if(i <= 0 || i >= arr.length - 1) return false; const P = arr[i - 1], Q = arr[i], N = arr[i + 1];
+      const x = dist(P[0], P[1], Q[0], Q[1]), y = dist(Q[0], Q[1], N[0], N[1]); const z = dist(P[0], P[1], N[0], N[1]); return (Math.min(x, y) > .6 && z < .6 * (x + y)) || (Math.min(x, y) > .3 && z < .25 * (x + y)); };
+    // 튄 점·멈춰 있을 때 30m 안에서 흔들린 점은 건너뛰되 선은 이어지도록 번호(i)를 따로 매긴다
+    let seq = 0, prevKept = null;
+    arr.forEach((p, j) => {
+      if(spike(j)) return;
+      if(prevKept && !p[5] && dist(prevKept[0], prevKept[1], p[0], p[1]) < .03) return;
+      // 자료가 잠깐 끊긴 곳(터널 등)이 1.5km 안이면 이어 그린다
+      const brk = p[5] && !(prevKept && dist(prevKept[0], prevKept[1], p[0], p[1]) < 1.5);
+      prevKept = p; const i = seq++;
       const h = +p[4].slice(0, 2);
-      if(h < 4 || h > 8 || p[5]) return;
-      const a = arr[Math.max(0, i - 1)], b = arr[Math.min(arr.length - 1, i + 1)];
+      if(h < 4 || h > 8 || brk) return;
+      const a = arr[Math.max(0, j - 1)], b = arr[Math.min(arr.length - 1, j + 1)];
       const hd = Math.atan2(b[0] - a[0], (b[1] - a[1]) * Math.cos(p[0] * Math.PI / 180));
       pts.push({ ti, i, lat: p[0], lon: p[1], hd, sev: p[2] <= D.criteria.danger ? 2 : p[2] <= D.criteria.caution ? 1 : 0 });
     });
@@ -711,9 +721,11 @@ const iceLayer = L.layerGroup().addTo(map);
     return 111.2 * Math.hypot(px - ax - t * dx, py - ay - t * dy); };
   const sameWay = (x, y) => { const d = Math.abs(x.hd - y.hd) % (2 * Math.PI), a = Math.min(d, 2 * Math.PI - d); return a < .6 || a > Math.PI - .6; };
   // 1분 자료는 점이 약 1km 간격이라 굽은 길을 직선으로 잇는다 → 선분이 길수록 '같은 길' 허용 거리를 넓힌다(1km 선분이면 200m)
+  // 같은 주행끼리는 갔다 되돌아온 곳(점 번호가 멀리 떨어졌거나, 바로 반대 방향으로 돌아온 곳)만 비교한다
+  const back = (x, y) => { const d = Math.abs(x.hd - y.hd) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d) > Math.PI - .6; };
   const near = (q, fn) => { const cy = Math.floor(q.lat / G), cx = Math.floor(q.lon / G), seen = new Set();
     for(let dy = -1; dy <= 1; dy++) for(let dx = -1; dx <= 1; dx++) (segs.get((cy + dy) + ',' + (cx + dx)) || []).forEach(sg => {
-      if(seen.has(sg) || sg.ti === q.ti) return; seen.add(sg); if(sameWay(q, sg) && segDist(q, sg) < Math.max(R, .2 * Math.max(q.span || 0, sg.len))) fn(sg); }); };
+      if(seen.has(sg) || (sg.ti === q.ti && !(q.i >= 0 && (Math.abs(sg.a.i - q.i) > 6 || (Math.min(Math.abs(sg.a.i - q.i), Math.abs(sg.b.i - q.i)) > 1 && back(q, sg)))))) return; seen.add(sg); if(sameWay(q, sg) && segDist(q, sg) < Math.max(R, .2 * Math.max(q.span || 0, sg.len))) fn(sg); }); };
   // 안 겹친 점 → 겹친 점 사이 선분은 이미 그린 선에 닿는 곳까지만 그린다(나란한 두 직선 방지). 50m씩 걸어가며 확인
   const cutAt = (p0, p1) => { const L = dist(p0.lat, p0.lon, p1.lat, p1.lon), n = Math.max(1, Math.ceil(L / .05));
     const hd = Math.atan2(p1.lat - p0.lat, (p1.lon - p0.lon) * Math.cos(p0.lat * Math.PI / 180));
@@ -731,10 +743,12 @@ const iceLayer = L.layerGroup().addTo(map);
   const runs = { safe: [], caution: [], danger: [] };
   order.forEach(ti => {
     const list = byTrack.get(ti);
-    list.forEach(q => { q.cov = false; near(q, o => { if(o.shown) q.cov = true; }); });   // 실제로 그려진 선과만 비교
+    // 실제로 그려진 선과만 비교. 앞에서부터 차례로 보며 그린 선분을 바로 표시해, 같은 주행이 되돌아온 길도 한 줄로
+    list.forEach((q, k) => { q.cov = false; near(q, o => { if(o.shown) q.cov = true; });
+      const pv = list[k - 1]; if(pv && pv.next && pv.next.b === q && !(pv.cov && q.cov)) pv.next.shown = true; });
     // 겹치지 않는 부분이 300m 미만으로 짧으면(건널목·잠깐 어긋남) 그리지 않는다
     for(let i = 0; i < list.length;){ if(list[i].cov){ i++; continue; } let j = i; while(j + 1 < list.length && !list[j + 1].cov && list[j + 1].i === list[j].i + 1) j++;
-      if(runKm(list, i, j) < .3 && (i > 0 && list[i - 1].cov) && (j + 1 < list.length && list[j + 1].cov)) for(let k = i; k <= j; k++) list[k].cov = true; i = j + 1; }
+      if(runKm(list, i, j) < .3 && (i > 0 && list[i - 1].cov && list[i - 1].i === list[i].i - 1) && (j + 1 < list.length && list[j + 1].cov && list[j + 1].i === list[j].i + 1)) for(let k = i; k <= j; k++) list[k].cov = true; i = j + 1; }
     // 겹친 곳에서 이어지는 부분은 바로 앞 점(이미 그린 선 위)에서 시작해 선이 끊겨 보이지 않게 한다
     let run = null, last = null;
     list.forEach(q => {
@@ -748,7 +762,7 @@ const iceLayer = L.layerGroup().addTo(map);
       }
       last = q;
     });
-    list.forEach(q => { if(q.next && !(q.cov && q.next.b.cov)) q.next.shown = true; });
+    list.forEach(q => { if(q.next) q.next.shown = !(q.cov && q.next.b.cov); });
   });
   const style = { safe: ['#2dd4bf', 3, .55], caution: ['#f5a524', 4, .9], danger: ['#f2555a', 5, 1] };
   ['safe', 'caution', 'danger'].forEach(s => runs[s].forEach(r => {
