@@ -16,6 +16,11 @@ function parseTimeMs(t){
   const m = String(t).match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
   return m ? Date.UTC(+m[1], +m[2]-1, +m[3], +m[4], +m[5], +(m[6]||0)) : NaN; // 현지시각을 그대로 UTC 칸에 담아 계산
 }
+// 결빙지도에서 지운 구간(관측자 요청)
+// - 2025-01-15 08:06~ : 곡성 삼기IC→겸면 원평리 호남고속도로 복귀길과 그 뒤 정차(27번 국도와 두 줄로 겹쳐 보임)
+const CUT = [
+  { from: '2025-01-15 08:06', to: '2025-01-15 23:59:59' },
+];
 function km(a, b){
   const R = 6371, r = Math.PI/180;
   const h = Math.sin((b.lat-a.lat)*r/2)**2 + Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin((b.lon-a.lon)*r/2)**2;
@@ -108,7 +113,8 @@ function corridorOf(lat, lon){
 
 /* ---- 주행별 분석 ---- */
 const drives = OBS.map(f => {
-  const rows = parseRows(f.text);
+  // 사용자가 지운 구간: 시작 시각 이상 ~ 끝 시각 미만 행을 뺀다
+  const rows = parseRows(f.text).filter(r => !CUT.some(c => r.time >= c.from && r.time < c.to));
   weigh(rows);
   let dist = 0;
   for(let i = 1; i < rows.length; i++) if(!isBreak(rows[i-1], rows[i])) dist += km(rows[i-1], rows[i]);
