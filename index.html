@@ -702,7 +702,7 @@ const iceLayer = L.layerGroup().addTo(map);
   // 선분(같은 주행의 이웃한 두 점) 격자 — 점 간격이 200~300m라 점끼리가 아니라 '점과 선분' 거리로 같은 길인지 본다
   const segs = new Map();
   for(let k = 1; k < pts.length; k++){ const a = pts[k - 1], b = pts[k]; if(a.ti !== b.ti || b.i !== a.i + 1 || dist(a.lat, a.lon, b.lat, b.lon) > 2.5) continue;
-    const sg = { ti: a.ti, a, b, sev: Math.max(a.sev, b.sev), hd: Math.atan2(b.lat - a.lat, (b.lon - a.lon) * Math.cos(a.lat * Math.PI / 180)) };
+    const sg = a.next = { ti: a.ti, a, b, sev: Math.max(a.sev, b.sev), hd: Math.atan2(b.lat - a.lat, (b.lon - a.lon) * Math.cos(a.lat * Math.PI / 180)) };
     for(let y = Math.floor(Math.min(a.lat, b.lat) / G); y <= Math.floor(Math.max(a.lat, b.lat) / G); y++)
       for(let x = Math.floor(Math.min(a.lon, b.lon) / G); x <= Math.floor(Math.max(a.lon, b.lon) / G); x++){ const k2 = y + ',' + x; (segs.get(k2) || segs.set(k2, []).get(k2)).push(sg); } }
   const segDist = (q, sg) => { const c = Math.cos(q.lat * Math.PI / 180), ax = sg.a.lon * c, ay = sg.a.lat, bx = sg.b.lon * c, by = sg.b.lat, px = q.lon * c, py = q.lat;
@@ -712,21 +712,29 @@ const iceLayer = L.layerGroup().addTo(map);
   const near = (q, fn) => { const cy = Math.floor(q.lat / G), cx = Math.floor(q.lon / G), seen = new Set();
     for(let dy = -1; dy <= 1; dy++) for(let dx = -1; dx <= 1; dx++) (segs.get((cy + dy) + ',' + (cx + dx)) || []).forEach(sg => {
       if(seen.has(sg) || sg.ti === q.ti) return; seen.add(sg); if(sameWay(q, sg) && segDist(q, sg) < R) fn(sg); }); };
+  const gapOpen = (a, b) => { const n = Math.floor(dist(a.lat, a.lon, b.lat, b.lon) / .1); if(n < 2) return false;
+    const hd = Math.atan2(b.lat - a.lat, (b.lon - a.lon) * Math.cos(a.lat * Math.PI / 180));
+    for(let k = 1; k < n; k++){ const m = { ti: a.ti, lat: a.lat + (b.lat - a.lat) * k / n, lon: a.lon + (b.lon - a.lon) * k / n, hd }; let ok = false; near(m, o => { if(o.shown) ok = true; }); if(!ok) return true; }
+    return false; };
+  const runKm = (l, i, j) => { let d = 0; for(let k = i + 1; k <= j; k++) d += dist(l[k - 1].lat, l[k - 1].lon, l[k].lat, l[k].lon); return d; };
   pts.forEach(q => { q.worst = q.sev; near(q, o => { if(o.sev > q.worst) q.worst = o.sev; }); });
   // 긴 주행부터 그린다
   const order = [...new Set(pts.map(q => q.ti))].sort((x, y) => D.tracks[y].pts.length - D.tracks[x].pts.length);
-  const drawn = new Set(), byTrack = new Map(); pts.forEach(q => (byTrack.get(q.ti) || byTrack.set(q.ti, []).get(q.ti)).push(q));
+  const byTrack = new Map(); pts.forEach(q => (byTrack.get(q.ti) || byTrack.set(q.ti, []).get(q.ti)).push(q));
   const runs = { safe: [], caution: [], danger: [] };
   order.forEach(ti => {
     const list = byTrack.get(ti);
-    list.forEach(q => { q.cov = false; near(q, o => { if(drawn.has(o.ti)) q.cov = true; }); });
-    // 겹치지 않는 부분이 2점 이하로 짧으면(건널목·잠깐 어긋남) 그리지 않는다
+    list.forEach(q => { q.cov = false; near(q, o => { if(o.shown) q.cov = true; }); });   // 실제로 그려진 선과만 비교
+    // 겹치지 않는 부분이 300m 미만으로 짧으면(건널목·잠깐 어긋남) 그리지 않는다
     for(let i = 0; i < list.length;){ if(list[i].cov){ i++; continue; } let j = i; while(j + 1 < list.length && !list[j + 1].cov && list[j + 1].i === list[j].i + 1) j++;
-      if(j - i < 2) for(let k = i; k <= j; k++) list[k].cov = true; i = j + 1; }
+      if(runKm(list, i, j) < .3 && (i > 0 && list[i - 1].cov) && (j + 1 < list.length && list[j + 1].cov)) for(let k = i; k <= j; k++) list[k].cov = true; i = j + 1; }
     // 겹친 곳에서 이어지는 부분은 바로 앞 점(이미 그린 선 위)에서 시작해 선이 끊겨 보이지 않게 한다
     let run = null, last = null;
     list.forEach(q => {
       const linked = last && q.i === last.i + 1;
+      // 양 끝이 다 겹쳐도 점 사이(1분 자료는 약 1km)가 비어 있으면 그 사이만 따로 그린다
+      if(q.cov && linked && last.cov && gapOpen(last, q)){ const sev = SEVN[Math.max(last.worst, q.worst)]; runs[sev].push({ sev, pts: [[last.lat, last.lon], [q.lat, q.lon]] }); last.next && (last.next.shown = true); }
+      if(q.cov && linked && !last.cov && run) run.pts.push([q.lat, q.lon]);   // 겹치는 곳에 닿을 때까지 이어 그린다
       if(q.cov || !linked) run = null;
       if(!q.cov){
         const sev = SEVN[q.worst];
@@ -735,7 +743,7 @@ const iceLayer = L.layerGroup().addTo(map);
       }
       last = q;
     });
-    drawn.add(ti);
+    list.forEach(q => { if(q.next && !(q.cov && q.next.b.cov)) q.next.shown = true; });
   });
   const style = { safe: ['#2dd4bf', 3, .55], caution: ['#f5a524', 4, .9], danger: ['#f2555a', 5, 1] };
   ['safe', 'caution', 'danger'].forEach(s => runs[s].forEach(r => {
