@@ -701,6 +701,8 @@ const iceLayer = L.layerGroup().addTo(map);
       if(prevKept && !p[5] && dist(prevKept[0], prevKept[1], p[0], p[1]) < .03) return;
       // 자료가 잠깐 끊긴 곳(터널 등)이 1.5km 안이면 이어 그린다
       const brk = p[5] && !(prevKept && dist(prevKept[0], prevKept[1], p[0], p[1]) < 1.5);
+      // 위치 기록이 1km 넘게 비었는데(주행 중 GPS 끊김) 직선으로 이으면 굽은 길에서 도로 밖으로 그려지므로 선을 끊는다
+      if(!p[5] && prevKept && dist(prevKept[0], prevKept[1], p[0], p[1]) > 1) seq++;
       prevKept = p; const i = seq++;
       const h = +p[4].slice(0, 2);
       if(h < 4 || h > 8 || brk) return;

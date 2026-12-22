@@ -319,7 +319,7 @@ async function prepareObservationEntries(files, inflateRaw, opts = {}){
 }
 
 // ---- 1초 자료 결측·이상값 정리 ----
-// 1) 위치(0·빈칸)·노면온도가 없거나 범위를 벗어난 행은 버린다
+// 1) 위치(0·빈칸)·노면온도가 없거나 범위를 벗어난 행은 버린다. GPS가 5초 넘게 끊겼다 다시 잡힌 직후 6초도 버린다
 // 2) 위·경도 정수부 자리올림이 늦게 적힌 행(순간 100km 이동)은 정수부를 ±1 고쳐 살리고, 고쳐도 안 되는 튀는 위치는 버린다
 // 3) 노면온도가 앞뒤 2초 중앙값과 1.5℃ 넘게 다른 한두 건짜리 튐은 중앙값으로 바꾼다(그늘·교량처럼 계속되는 변화는 그대로 남음)
 // 4) sec초마다 하나로 묶는다: 위치는 가운데 행, 노면온도는 중앙값, 기온·습도는 평균
@@ -335,6 +335,9 @@ function cleanDenseLines(lines, sec){
   if(rows.length < 10) return rows.map(r => r.p.join(','));
   const gaps = rows.slice(1).map((r, i) => r.ms - rows[i].ms).sort((a, b) => a - b);
   if(gaps[gaps.length >> 1] > 30000) return rows.map(r => r.p.join(',')); // 1분 자료는 그대로(범위 밖 행만 제거)
+
+  // GPS가 끊겼다(위치 0·빈칸 5초 넘게) 다시 잡힌 직후 6초는 위치가 엉뚱하게 찍히는 일이 많다(예: 2025-01-23 06:36 벌교 북서쪽 170m 튐) → 버린다
+  rows = rows.filter((r, i) => { for(let j = i; j > 0 && r.ms - rows[j].ms < 6000; j--) if(rows[j].ms - rows[j - 1].ms > 5000) return false; return true; });
 
   // 위치 튐 정리
   const kept = [];

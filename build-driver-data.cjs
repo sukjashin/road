@@ -18,6 +18,8 @@ function parseTimeMs(t){
 }
 // 결빙지도에서 지운 구간(관측자 요청)
 // - 2025-01-15 08:06~ : 곡성 삼기IC→겸면 원평리 호남고속도로 복귀길과 그 뒤 정차(27번 국도와 두 줄로 겹쳐 보임)
+// 광주지방기상청 주차장(관측차 출발·도착지): 주차장 안을 천천히 움직인 기록은 도로 관측이 아니므로 뺀다
+const BASE = { lat: 35.1733, lon: 126.8915 }, BASE_R = 0.12;
 const CUT = [
   { from: '2025-01-15 08:06', to: '2025-01-15 23:59:59' },
 ];
@@ -114,7 +116,7 @@ function corridorOf(lat, lon){
 /* ---- 주행별 분석 ---- */
 const drives = OBS.map(f => {
   // 사용자가 지운 구간: 시작 시각 이상 ~ 끝 시각 미만 행을 뺀다
-  const rows = parseRows(f.text).filter(r => !CUT.some(c => r.time >= c.from && r.time < c.to));
+  const rows = parseRows(f.text).filter(r => !CUT.some(c => r.time >= c.from && r.time < c.to) && km(r, BASE) > BASE_R);
   weigh(rows);
   let dist = 0;
   for(let i = 1; i < rows.length; i++) if(!isBreak(rows[i-1], rows[i])) dist += km(rows[i-1], rows[i]);
@@ -206,7 +208,7 @@ const cellList = [...cells.values()].map(c => {
     lat: +lat.toFixed(4), lon: +lon.toFixed(4),
     visits: c.dates.size, dangerDays: c.dangerDates.size, dangerYears: [...c.dangerYears].sort(),
     dangerRate: +(c.dangerDates.size / c.dates.size).toFixed(2),
-    minRoad: +min.toFixed(1), meanRoad: +mean.toFixed(1)
+    minRoad: +min.toFixed(1), meanRoad: +mean.toFixed(1), rows: c.rows
   };
 });
 // 가까운 상습 격자를 한 구간으로 묶는다 (3km 이내)
@@ -218,8 +220,12 @@ repeat.forEach(c => {
   else zones.push({ lat: c.lat, lon: c.lon, cells: [c] });
 });
 const hotspots = zones.map(z => {
-  const lat = z.cells.reduce((s, c) => s + c.lat, 0)/z.cells.length;
-  const lon = z.cells.reduce((s, c) => s + c.lon, 0)/z.cells.length;
+  // 격자 평균 위치는 도로에서 벗어날 수 있다(굽은 길·여러 길 평균) → 평균에 가장 가까운 '실제 위험 관측 지점'으로 옮긴다
+  const cLat = z.cells.reduce((s, c) => s + c.lat, 0)/z.cells.length;
+  const cLon = z.cells.reduce((s, c) => s + c.lon, 0)/z.cells.length;
+  let best = null, bd = 1e9;
+  z.cells.forEach(c => c.rows.forEach(r => { if(r.road > DANGER) return; const d = km({ lat: cLat, lon: cLon }, r); if(d < bd){ bd = d; best = r; } }));
+  const lat = best ? best.lat : cLat, lon = best ? best.lon : cLon;
   return {
     label: labelOf(lat, lon), corridor: corridorOf(lat, lon), lat: +lat.toFixed(4), lon: +lon.toFixed(4),
     dangerDays: Math.max(...z.cells.map(c => c.dangerDays)),
