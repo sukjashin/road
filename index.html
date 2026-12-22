@@ -573,7 +573,6 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
 </nav>
 
 <script src="driver-data.js"></script>
-<script src="road-match.js"></script>
 <script src="basemap.js"></script>
 <script src="aws-stations.js"></script>
 <script src="address-places.js"></script>
@@ -690,18 +689,8 @@ const iceLayer = L.layerGroup().addTo(map);
   const dist = (a, b, c, d) => { const t = Math.PI / 180; return 6371 * Math.hypot((c - a) * t, (d - b) * t * Math.cos((a + c) / 2 * t)); };   // km()는 아래에서 정의되므로 따로 둔다
   const R = .15, G = .0015;
   const pts = [];
-  // 도로 위로 맞추기(road-match.js): 1분 자료처럼 점이 성긴 구간을 실제 도로 모양으로 채우고, GPS가 도로에서 벗어난 점은 도로 위로 옮긴다
-  const RM = typeof ROAD_MATCH !== 'undefined' ? ROAD_MATCH : {};
-  if(typeof ROAD_MATCH !== 'undefined') map.attributionControl.addAttribution('결빙 선 도로 맞춤: © OpenStreetMap 기여자');
-  const onRoad = t => { const M = RM[t.date + ' ' + t.pts[0][4]]; if(!M) return t.pts; const out = [];
-    t.pts.forEach((p, i) => {
-      const mid = M.m[i], s = M.s[i], prev = t.pts[i - 1];
-      if(mid && prev){ const cold = Math.min(p[2], prev[2]); for(let k = 0; k < mid.length; k += 2) out.push([prev[0] + mid[k] / 1e5, prev[1] + mid[k + 1] / 1e5, cold, p[3], p[4], 0]); }
-      out.push(s ? [p[0] + s[0] / 1e5, p[1] + s[1] / 1e5, p[2], p[3], p[4], p[5]] : p);
-    });
-    return out; };
   D.tracks.forEach((t, ti) => {
-    const arr = onRoad(t);
+    const arr = t.pts;
     // GPS 튐(앞뒤 점에서 600m 넘게 혼자 튀어나갔다 돌아온 점, 주로 출발 직후)은 뺀다. 나들목 급커브(다리 짧음)는 남긴다 — 지도에 삼각형·가시처럼 그려지므로
     const spike = i => { if(i <= 0 || i >= arr.length - 1) return false; const P = arr[i - 1], Q = arr[i], N = arr[i + 1];
       const x = dist(P[0], P[1], Q[0], Q[1]), y = dist(Q[0], Q[1], N[0], N[1]); const z = dist(P[0], P[1], N[0], N[1]); return (Math.min(x, y) > .6 && z < .6 * (x + y)) || (Math.min(x, y) > .3 && z < .25 * (x + y)); };

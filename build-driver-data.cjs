@@ -227,11 +227,19 @@ const hotspots = zones.map(z => {
 /* 지도용 경로: 연도별로 30초~1분 간격 점을 줄여 [lat, lon, 노면온도] 로 담는다 */
 const tracks = drives.map(d => {
   const pts = [];
-  let last = null;
+  let last = null, skipped = [];
+  const put = r => { pts.push([+r.lat.toFixed(4), +r.lon.toFixed(4), +r.road.toFixed(1), isFinite(r.air) ? +r.air.toFixed(1) : null, r.time.slice(11, 16), last && isBreak(last, r) ? 1 : 0]); last = r; skipped = []; };
+  // 선분 last→r 에서 r0 까지의 거리(km) — 굽은 길을 직선으로 질러가지 않게 확인
+  const off = (a, b, q) => { const c = Math.cos(a.lat * Math.PI / 180), ax = a.lon * c, ay = a.lat, dx = b.lon * c - ax, dy = b.lat - ay, L2 = dx * dx + dy * dy;
+    const t = L2 ? Math.max(0, Math.min(1, ((q.lon * c - ax) * dx + (q.lat - ay) * dy) / L2)) : 0; return 111.2 * Math.hypot(q.lon * c - ax - t * dx, q.lat - ay - t * dy); };
   d.rows.forEach(r => {
-    if(last && !isBreak(last, r) && km(last, r) < 0.4 && r.road > CAUTION) return; // 안전 구간은 성기게
-    pts.push([+r.lat.toFixed(4), +r.lon.toFixed(4), +r.road.toFixed(1), isFinite(r.air) ? +r.air.toFixed(1) : null, r.time.slice(11, 16), last && isBreak(last, r) ? 1 : 0]);
-    last = r;
+    // 안전 구간은 성기게(400m) 담되, 건너뛴 점이 직선에서 20m 넘게 벗어나면(굽은 길) 바로 앞 점을 남긴다
+    if(last && !isBreak(last, r) && km(last, r) < 0.4 && r.road > CAUTION){
+      if(skipped.length && skipped.some(q => off(last, r, q) > 0.02)) put(skipped[skipped.length - 1]);
+      skipped.push(r); return;
+    }
+    if(last && skipped.length && !isBreak(last, r) && skipped.some(q => off(last, r, q) > 0.02)) put(skipped[skipped.length - 1]);
+    put(r);
   });
   return { date: d.date, year: d.year, km: +d.dist.toFixed(1), pts };
 });
