@@ -456,8 +456,6 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
 
 <nav class="layers" aria-label="지도에 보일 자료">
   <button class="layer" type="button" data-layer="ice" aria-pressed="true">결빙 구간</button>
-  <button class="layer" type="button" data-layer="aws" aria-pressed="false"><span class="ic">🌡</span>기온·안개</button>
-  <button class="layer" type="button" data-layer="rwis" aria-pressed="false"><span class="ic">🛣</span>고속도로 노면</button>
 </nav>
 
 <div class="legend" aria-label="범례">
@@ -798,15 +796,15 @@ const iceLayer = L.layerGroup().addTo(map);
   });
   const SEV_COLOR_ICE = { danger: '#f2555a', caution: '#f5a524', safe: '#2dd4bf' };   // '내 경로'와 같은 색
   // '내 경로'처럼 흰 테두리 위에 굵은 색 선 — 지도 바탕의 도로·하천과 섞이지 않고 눈에 잘 띄게
-  const style = { safe: [SEV_COLOR_ICE.safe, 7, 1], caution: [SEV_COLOR_ICE.caution, 8, 1], danger: [SEV_COLOR_ICE.danger, 10, 1] };
+  const style = { safe: [SEV_COLOR_ICE.safe, 7, 1], caution: [SEV_COLOR_ICE.caution, 7, 1], danger: [SEV_COLOR_ICE.danger, 7, 1] };   // '내 경로'와 같은 굵기(색 7 · 흰 테두리 12)
   ['safe', 'caution', 'danger'].forEach(s => runs[s].forEach(r => {
-    if(r.pts.length > 1) L.polyline(r.pts, { color: '#ffffff', weight: style[s][1] + 6, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(iceLayer);
+    if(r.pts.length > 1) L.polyline(r.pts, { color: '#ffffff', weight: style[s][1] + 5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(iceLayer);
   }));
   ['safe', 'caution', 'danger'].forEach(s => runs[s].forEach(r => {
     if(r.pts.length > 1) L.polyline(r.pts, { color: style[s][0], weight: style[s][1], opacity: style[s][2], lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(iceLayer);
   }));
   D.hotspots.forEach(h => {
-    L.circleMarker([h.lat, h.lon], { radius: 8 + h.dangerDays, color: '#fff', weight: 3, fillColor: '#b4232a', fillOpacity: 1 })
+    L.circleMarker([h.lat, h.lon], { radius: 7 + h.dangerDays, color: '#fff', weight: 3, fillColor: '#b4232a', fillOpacity: 1 })
       .bindPopup(`<b>${esc(h.label)}</b><br>관측한 ${h.visits}일 중 <b style="color:#f2555a">${h.dangerDays}일 결빙 위험</b><br>최저 노면 ${T(h.minRoad)} · ${h.years.join('·')}년${h.years.length > 1 ? ' <b>(해마다 반복)</b>' : ''}`)
       .addTo(iceLayer);
   });
