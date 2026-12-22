@@ -50,6 +50,10 @@ a{color:var(--ice)}
 #map.vector-base{background:#cfe3f5}
 .base-label{color:#4a5c78;font-size:12px;font-weight:700;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff;transform:translate(-50%,-50%);pointer-events:none}
 .base-label.big{color:#13243f;font-size:14px;font-weight:800}
+.base-switch{display:flex;flex-direction:column;overflow:hidden;background:#fff}
+.base-switch button{border:0;border-bottom:1px solid #d6dde8;background:#fff;color:#334155;font:inherit;font-size:12.5px;font-weight:700;padding:7px 8px;min-width:58px;cursor:pointer}
+.base-switch button:last-child{border-bottom:0}
+.base-switch button[aria-pressed=true]{background:var(--ice);color:#fff}
 
 /* ② 레이어 버튼 */
 .layers{position:fixed;z-index:1050;top:calc(var(--top) + env(safe-area-inset-top) + 10px);left:10px;right:64px;
@@ -606,23 +610,20 @@ const map = L.map('map', {
   boxZoom: true, keyboard: true, inertia: true, tap: true
 });
 L.control.zoom({ position: 'topright', zoomInTitle: '확대', zoomOutTitle: '축소' }).addTo(map);
-/* 지도 배경: 인터넷 지도(OSM)를 쓰고, 못 받으면(인터넷 끊김·미리보기 창) 내장 배경(basemap.js)으로 바꾼다 */
-let vectorOn = false;
-function useVectorBase(){
-  if(vectorOn || typeof BASEMAP === 'undefined') return;
-  vectorOn = true;
-  if(tiles) map.removeLayer(tiles);
-  map.getContainer().classList.add('vector-base');
-  map.whenReady(drawVectorBase);   // 지도 위치가 정해진 뒤 그린다
-}
-function drawVectorBase(){
+/* 지도 배경: 일반지도(인터넷 지도 OSM)와 백지도(내장 basemap.js: 시군 경계·큰 도로만) 중 골라 본다.
+   일반지도를 못 받으면(인터넷 끊김·미리보기 창) 백지도로 바꾼다. 고른 배경은 이 기기에 기억한다 */
+let tiles = null, tileErr = 0, vecGroup = null, baseMode = 'osm';
+const VEC_ATTR = '배경: 통계청 · Natural Earth';
+function buildVector(){
+  if(vecGroup) return vecGroup;
   map.createPane('base').style.zIndex = 150;
-  map.createPane('baseLabel').style.zIndex = 350;
+  map.createPane('baseLabel').style.zIndex = 450;   // 지명이 결빙 선(400) 위에 보이게
+  vecGroup = L.layerGroup();
   const toGeo = BASEMAP.areas.map(a => ({ type: 'Feature', properties: { h: a.h, n: a.n }, geometry: { type: 'MultiPolygon', coordinates: a.g } }));
   L.geoJSON(toGeo, { pane: 'base', interactive: false,
-    style: f => ({ color: f.properties.h ? '#b9c7d8' : '#d3dce7', weight: 1, fillColor: f.properties.h ? '#ffffff' : '#f1f4f8', fillOpacity: 1 }) }).addTo(map);
-  BASEMAP.roads.forEach(([major, pts]) => L.polyline(pts, { pane: 'base', interactive: false, color: major ? '#e4a853' : '#c2cddb', weight: major ? 2 : 1.2, opacity: .9 }).addTo(map));
-  const labels = L.layerGroup().addTo(map);
+    style: f => ({ color: f.properties.h ? '#b9c7d8' : '#d3dce7', weight: 1, fillColor: f.properties.h ? '#ffffff' : '#f1f4f8', fillOpacity: 1 }) }).addTo(vecGroup);
+  BASEMAP.roads.forEach(([major, pts]) => L.polyline(pts, { pane: 'base', interactive: false, color: major ? '#e4a853' : '#c2cddb', weight: major ? 2 : 1.2, opacity: .9 }).addTo(vecGroup));
+  const labels = L.layerGroup().addTo(vecGroup);
   const drawLabels = () => {
     labels.clearLayers(); const z = map.getZoom();
     BASEMAP.labels.forEach(([n, lat, lon]) => {
@@ -633,16 +634,45 @@ function drawVectorBase(){
     });
   };
   map.on('zoomend', drawLabels); drawLabels();
-  map.attributionControl.addAttribution('배경: 통계청 · Natural Earth');
+  return vecGroup;
 }
-let tiles = null, tileErr = 0;
-if(CFG.basemap === 'vector') useVectorBase();
-else {
-  tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 18, attribution: '© OpenStreetMap contributors', className: 'dark-tiles'
-  }).addTo(map);
-  tiles.on('tileerror', () => { if(++tileErr >= 4) useVectorBase(); });
+function setBase(m, remember){
+  if(m === 'vector' && typeof BASEMAP === 'undefined') m = 'osm';
+  baseMode = m;
+  if(m === 'vector'){
+    if(tiles) map.removeLayer(tiles);
+    map.whenReady(() => { buildVector().addTo(map); map.attributionControl.addAttribution(VEC_ATTR); });
+    map.getContainer().classList.add('vector-base');
+  } else {
+    if(vecGroup){ map.removeLayer(vecGroup); map.attributionControl.removeAttribution(VEC_ATTR); }
+    map.getContainer().classList.remove('vector-base');
+    if(!tiles){
+      tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap contributors', className: 'dark-tiles' });
+      tiles.on('tileerror', () => { if(++tileErr >= 4 && baseMode === 'osm'){ tileErr = 0; setBase('vector'); } });
+    }
+    tiles.addTo(map);
+  }
+  document.querySelectorAll('.base-switch button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.base === m)));
+  if(remember) try { localStorage.setItem('road-base', m); } catch(e){}
 }
+function useVectorBase(){ setBase('vector'); }   // 예전 이름(다른 곳에서 부를 때)
+// 배경 고르기 버튼 (오른쪽 위, 확대·축소 아래)
+const BaseSwitch = L.Control.extend({
+  options: { position: 'topright' },
+  onAdd(){
+    const box = L.DomUtil.create('div', 'leaflet-bar base-switch');
+    box.setAttribute('role', 'group'); box.setAttribute('aria-label', '지도 배경');
+    [['osm', '일반지도'], ['vector', '백지도']].forEach(([k, t]) => {
+      const b = L.DomUtil.create('button', '', box); b.type = 'button'; b.dataset.base = k; b.textContent = t; b.title = t + '로 보기';
+      L.DomEvent.on(b, 'click', e => { L.DomEvent.stop(e); setBase(k, true); });
+    });
+    L.DomEvent.disableClickPropagation(box);
+    return box;
+  }
+});
+new BaseSwitch().addTo(map);
+let savedBase = null; try { savedBase = localStorage.getItem('road-base'); } catch(e){}
+setBase(savedBase || (CFG.basemap === 'vector' ? 'vector' : 'osm'));
 
 // 두 손가락 한 번 톡 → 축소 (Leaflet 기본에 없는 동작)
 (function twoFingerTap(){
@@ -768,15 +798,15 @@ const iceLayer = L.layerGroup().addTo(map);
   });
   const SEV_COLOR_ICE = { danger: '#f2555a', caution: '#f5a524', safe: '#2dd4bf' };   // '내 경로'와 같은 색
   // '내 경로'처럼 흰 테두리 위에 굵은 색 선 — 지도 바탕의 도로·하천과 섞이지 않고 눈에 잘 띄게
-  const style = { safe: [SEV_COLOR_ICE.safe, 5, 1], caution: [SEV_COLOR_ICE.caution, 6, 1], danger: [SEV_COLOR_ICE.danger, 7, 1] };
+  const style = { safe: [SEV_COLOR_ICE.safe, 7, 1], caution: [SEV_COLOR_ICE.caution, 8, 1], danger: [SEV_COLOR_ICE.danger, 10, 1] };
   ['safe', 'caution', 'danger'].forEach(s => runs[s].forEach(r => {
-    if(r.pts.length > 1) L.polyline(r.pts, { color: '#ffffff', weight: style[s][1] + 5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(iceLayer);
+    if(r.pts.length > 1) L.polyline(r.pts, { color: '#ffffff', weight: style[s][1] + 6, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(iceLayer);
   }));
   ['safe', 'caution', 'danger'].forEach(s => runs[s].forEach(r => {
     if(r.pts.length > 1) L.polyline(r.pts, { color: style[s][0], weight: style[s][1], opacity: style[s][2], lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(iceLayer);
   }));
   D.hotspots.forEach(h => {
-    L.circleMarker([h.lat, h.lon], { radius: 6 + h.dangerDays, color: '#fff', weight: 3, fillColor: '#b4232a', fillOpacity: 1 })
+    L.circleMarker([h.lat, h.lon], { radius: 8 + h.dangerDays, color: '#fff', weight: 3, fillColor: '#b4232a', fillOpacity: 1 })
       .bindPopup(`<b>${esc(h.label)}</b><br>관측한 ${h.visits}일 중 <b style="color:#f2555a">${h.dangerDays}일 결빙 위험</b><br>최저 노면 ${T(h.minRoad)} · ${h.years.join('·')}년${h.years.length > 1 ? ' <b>(해마다 반복)</b>' : ''}`)
       .addTo(iceLayer);
   });
