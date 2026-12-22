@@ -766,12 +766,17 @@ const iceLayer = L.layerGroup().addTo(map);
     });
     list.forEach(q => { if(q.next) q.next.shown = !(q.cov && q.next.b.cov); });
   });
-  const style = { safe: ['#2dd4bf', 3, .55], caution: ['#f5a524', 4, .9], danger: ['#f2555a', 5, 1] };
+  const SEV_COLOR_ICE = { danger: '#f2555a', caution: '#f5a524', safe: '#2dd4bf' };   // '내 경로'와 같은 색
+  // '내 경로'처럼 흰 테두리 위에 굵은 색 선 — 지도 바탕의 도로·하천과 섞이지 않고 눈에 잘 띄게
+  const style = { safe: [SEV_COLOR_ICE.safe, 5, 1], caution: [SEV_COLOR_ICE.caution, 6, 1], danger: [SEV_COLOR_ICE.danger, 7, 1] };
   ['safe', 'caution', 'danger'].forEach(s => runs[s].forEach(r => {
-    if(r.pts.length > 1) L.polyline(r.pts, { color: style[s][0], weight: style[s][1], opacity: style[s][2], lineCap: 'round' }).addTo(iceLayer);
+    if(r.pts.length > 1) L.polyline(r.pts, { color: '#ffffff', weight: style[s][1] + 5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(iceLayer);
+  }));
+  ['safe', 'caution', 'danger'].forEach(s => runs[s].forEach(r => {
+    if(r.pts.length > 1) L.polyline(r.pts, { color: style[s][0], weight: style[s][1], opacity: style[s][2], lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(iceLayer);
   }));
   D.hotspots.forEach(h => {
-    L.circleMarker([h.lat, h.lon], { radius: 4 + h.dangerDays, color: '#fff', weight: 2, fillColor: '#f2555a', fillOpacity: .85 })
+    L.circleMarker([h.lat, h.lon], { radius: 6 + h.dangerDays, color: '#fff', weight: 3, fillColor: '#b4232a', fillOpacity: 1 })
       .bindPopup(`<b>${esc(h.label)}</b><br>관측한 ${h.visits}일 중 <b style="color:#f2555a">${h.dangerDays}일 결빙 위험</b><br>최저 노면 ${T(h.minRoad)} · ${h.years.join('·')}년${h.years.length > 1 ? ' <b>(해마다 반복)</b>' : ''}`)
       .addTo(iceLayer);
   });
