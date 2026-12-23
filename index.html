@@ -849,11 +849,7 @@ const iceLayer = L.layerGroup().addTo(map);
   ['safe', 'caution', 'danger'].forEach(s => runs[s].forEach(r => {
     if(r.pts.length > 1) L.polyline(r.pts, { color: style[s][0], weight: style[s][1], opacity: style[s][2], lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(iceLayer);
   }));
-  D.hotspots.forEach(h => {
-    L.circleMarker([h.lat, h.lon], { radius: 7 + h.dangerDays, color: '#fff', weight: 3, fillColor: '#b4232a', fillOpacity: 1 })
-      .bindPopup(`<b>${esc(h.label)}</b><br>관측한 ${h.visits}일 중 <b style="color:#f2555a">${h.dangerDays}일 결빙 위험</b><br>최저 노면 ${T(h.minRoad)} · ${h.years.join('·')}년${h.years.length > 1 ? ' <b>(해마다 반복)</b>' : ''}`)
-      .addTo(iceLayer);
-  });
+  // 상습 결빙지점 동그라미는 지도에 그리지 않는다(사용자 요청) — 홈 위험 순위의 ★ 표시에는 계속 쓴다
   // 노면온도 편차(열 지문): 반복성이 기준(r≥0.5)을 넘은 단계만 표시 — 계산법은 fingerprint.cjs
   if(FP) document.querySelectorAll('.fp-only').forEach(e => { e.hidden = false; });
   if(FP) FP.cells.forEach(c => {
