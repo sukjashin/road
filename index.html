@@ -627,7 +627,7 @@ function toast(msg, ms = 3500){
   const x = Object.assign(document.createElement('button'), { type: 'button', className: 'toast-x', textContent: '✕' });
   x.setAttribute('aria-label', '알림 닫기'); x.addEventListener('click', () => { el.hidden = true; clearTimeout(toast.t); });
   el.append(x); el.hidden = false;
-  clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, ms);
+  clearTimeout(toast.t);   // 저절로 사라지지 않는다 — ✕를 눌러야 닫힌다(새 알림이 오면 내용만 바뀜)
 }
 function stamp(d = new Date()){
   $('#updated').textContent = `${CFG.kmaTest ? '기상청 서버 자료(시험) · ' : ''}갱신 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
