@@ -277,6 +277,9 @@ body[data-tab=route] .route-box{margin-top:0}
 .toast{position:fixed;z-index:1200;left:50%;top:calc(var(--top) + env(safe-area-inset-top) + 64px);transform:translateX(-50%);max-width:calc(100vw - 32px);
   padding:10px 14px;border-radius:12px;background:#13243f;color:#fff;border:0;font-size:14px;box-shadow:0 8px 24px rgba(19,36,63,.3)}
 .toast[hidden]{display:none}
+.toast{display:flex;align-items:center;gap:10px;width:max-content}
+.toast-x{flex:none;display:grid;place-items:center;width:26px;height:26px;margin-right:-6px;border:0;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;font:inherit;font-size:13px;font-weight:800;cursor:pointer;pointer-events:auto}
+.toast-x:hover{background:rgba(255,255,255,.32)}
 
 /* PC: 목적지 목록을 왼쪽 패널로 */
 @media (min-width:900px){
@@ -619,7 +622,11 @@ const SAMPLE = DEMO || !!CFG.sampleNotice;
 const STATIONS = (CFG.awsStations && CFG.awsStations.length) ? CFG.awsStations : (typeof AWS_STATIONS !== 'undefined' ? AWS_STATIONS : []);   // 예시 자료 표시
 
 function toast(msg, ms = 3500){
-  const el = $('#toast'); el.textContent = msg; el.hidden = false;
+  const el = $('#toast'); el.innerHTML = ''; el.append(Object.assign(document.createElement('span'), { textContent: msg }));
+  // 닫기(✕) 버튼 — 기다리지 않고 바로 닫을 수 있게
+  const x = Object.assign(document.createElement('button'), { type: 'button', className: 'toast-x', textContent: '✕' });
+  x.setAttribute('aria-label', '알림 닫기'); x.addEventListener('click', () => { el.hidden = true; clearTimeout(toast.t); });
+  el.append(x); el.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, ms);
 }
 function stamp(d = new Date()){
