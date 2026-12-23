@@ -361,6 +361,10 @@ body[data-tab=route] .route-box{margin-top:0}
 .t3-h{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .t3-h .rk{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#e5484d;color:#fff;font-weight:900;font-size:15px}
 .t3-h .rk.hot{background:#7c3aed}
+.t3.lv-c .t3-h .rk:not(.hot){background:#d97706}.t3.lv-s .t3-h .rk:not(.hot){background:#0f9f8a}
+.t3.lv-c .t3-h .tp{color:#b45309}.t3.lv-s .t3-h .tp{color:#0f766e}
+.t3-h .lvt{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-style:normal;font-size:11px;font-weight:800;vertical-align:2px;background:#fde2e3;color:#c0262d}
+.t3.lv-c .lvt{background:#fdecc8;color:#92400e}.t3.lv-s .lvt{background:#d1fae5;color:#065f46}
 .t3-h .nm{flex:1;min-width:0;font-weight:800;font-size:15px;line-height:1.3;word-break:keep-all}
 .t3-h .tp{flex:none;font-weight:900;font-size:18px;color:#c0262d}
 .t3-h .ar{flex:none;font-size:12px;color:#64748b;transition:transform .2s}
@@ -561,7 +565,7 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
     <div class="home-actions one">
       <button type="button" class="pri" id="homeShowRoute">🛣 내 길 자세히 보기</button>
     </div>
-    <details class="home-more"><summary>ⓘ 위험 구간 3곳은 어떻게 골랐나요?</summary><p class="home-src" id="homeSrc">기상청 관측차량이 2023~2026년 겨울 새벽(4~8시)에 실제로 달리며 잰 노면온도 기록만 써요. 예측값은 쓰지 않아요. 이 길 위에서 새벽 노면이 −1℃ 이하로 자주 내려간 구간(결빙 위험)과 여러 날 반복해서 언 상습 결빙지점을 찾고, 같은 동네에 이어진 구간은 하나로 합쳐요. 순위는 ① 상습 결빙지점 ② 새벽 관측(또는 위험) 일수가 많은 곳 ③ 최저 노면온도가 낮은 곳 순서예요. 관측 일수가 적은 곳은 참고용으로 봐 주세요.</p></details>
+    <details class="home-more"><summary>ⓘ 위험 구간 3곳은 어떻게 골랐나요?</summary><p class="home-src" id="homeSrc">기상청 관측차량이 2023~2026년 겨울 새벽(4~8시)에 실제로 달리며 잰 노면온도 기록만 써요. 예측값은 쓰지 않아요. 이 길 위에서 새벽 노면이 −1℃ 이하로 자주 내려간 구간(결빙 위험)과 여러 날 반복해서 언 상습 결빙지점을 찾고, 같은 동네에 이어진 구간은 하나로 합쳐요. 이 길이 지나는 동네마다 새벽 기록을 모아 순위를 매겨요: ① 상습 결빙지점 ② 결빙 위험 → 주의 → 낮음 ③ 새벽 관측(또는 위험) 일수가 많은 곳 ④ 최저 노면온도가 낮은 곳. 위험 구간이 없는 길도 노면이 가장 차가웠던 곳 3곳을 보여 줘요. 관측 일수가 적은 곳은 참고용으로 봐 주세요.</p></details>
   </div>
 </section>
 
@@ -2014,58 +2018,46 @@ function renderHomeRwis(st, fi, ti){
 }
 /* 홈: 이 길에서 관측 기록상 가장 위험했던 곳 3 (관측차량 새벽 실측만, 예측값 없음) */
 function topIceSpots(pts){
+  // 경로 전체(관측된 곳 모두)를 동네별로 묶어 위험 순위를 매긴다 → 어느 경로든 관측만 있으면 3곳이 나온다
+  const SEV_RANK = { danger: 2, caution: 1, safe: 0 };
   const cum = [0]; for(let i = 1; i < pts.length; i++) cum[i] = cum[i - 1] + km(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon);
-  // 위험 칸이 0.5km 안으로 이어지면 한 구간
-  const zones = []; let z = null;
+  const areas = new Map();
+  const add = (key, o) => { const a = areas.get(key); if(!a){ areas.set(key, o); return; }
+    a.s = Math.min(a.s, o.s); a.e = Math.max(a.e, o.e); a.dangerLen += o.dangerLen; a.days = Math.max(a.days, o.days);
+    a.sev = Math.max(a.sev, o.sev); a.hots.push(...o.hots); a.hotDays = Math.max(a.hotDays, o.hotDays);
+    if(o.min != null && (a.min == null || o.min < a.min)){ a.min = o.min; a.lat = o.lat; a.lon = o.lon; a.at = o.at; }
+    if(o.hots.length){ a.lat = o.lat; a.lon = o.lon; a.at = o.at; } };
   for(let i = 1; i < pts.length; i++){
-    const b = pts[i]; if(isVirt(pts[i - 1], b) || b.sev !== 'danger') continue;
-    if(z && cum[i - 1] - z.e <= 0.5) z.e = cum[i]; else zones.push(z = { s: cum[i - 1], e: cum[i], nodes: [], hots: [] });
-    z.nodes.push(b);
+    const n = pts[i]; if(isVirt(pts[i - 1], n) || n.dmin == null || !(n.sev in SEV_RANK)) continue;
+    add(whereLabel(n.lat, n.lon) || '이 길', { s: cum[i - 1], e: cum[i], at: cum[i], lat: n.lat, lon: n.lon, min: n.dmin, days: n.days.size,
+      sev: SEV_RANK[n.sev], dangerLen: n.sev === 'danger' ? cum[i] - cum[i - 1] : 0, hots: [], hotDays: 0 });
   }
-  let items = zones.filter(z => z.e - z.s >= 0.3);
-  // 길 1km 안 상습 결빙지점
+  // 길 1km 안 상습 결빙지점은 그 동네를 '위험'으로
   D.hotspots.forEach(h => { let bi = 0, bd = 1e9; pts.forEach((n, i) => { const d = km(h.lat, h.lon, n.lat, n.lon); if(d < bd){ bd = d; bi = i; } });
-    if(bd >= 1) return; const at = cum[bi];
-    const it = items.find(x => at >= x.s - 0.5 && at <= x.e + 0.5);
-    if(it) it.hots.push(h); else items.push({ s: at, e: at, nodes: [], hots: [h] }); });
-  items.sort((a, b) => a.s - b.s);
-  const area = it => { const c = it.hots[0] || it.nodes[Math.floor(it.nodes.length / 2)]; return whereLabel(c.lat, c.lon) || ''; };
-  // 같은 동네에서 3km 안으로 이어진 구간은 하나로 합친다
-  const merged = [];
-  items.forEach(it => { it.area = area(it); const last = merged[merged.length - 1];
-    if(last && last.area === it.area && it.s - last.e <= 3){ last.e = Math.max(last.e, it.e); last.nodes.push(...it.nodes); last.hots.push(...it.hots); last.dangerLen += it.e - it.s; }
-    else merged.push({ ...it, nodes: [...it.nodes], hots: [...it.hots], dangerLen: it.e - it.s }); });
-  merged.forEach(it => {
-    const ns = it.nodes, mins = ns.map(n => n.dmin).filter(v => v != null).concat(it.hots.map(h => h.minRoad).filter(v => v != null));
-    it.min = mins.length ? Math.min(...mins) : null;
-    it.days = Math.max(0, ...ns.map(n => n.days.size));
-    it.hotDays = Math.max(0, ...it.hots.map(h => h.dangerDays || 0));
-    const c = it.hots[0] || ns.reduce((b, n) => !b || (n.dmin ?? 99) < (b.dmin ?? 99) ? n : b, null);   // 가장 차가웠던 곳
-    it.lat = c.lat; it.lon = c.lon;
-    if(ns.length > 1 && it.e - it.s >= 3){ const w1 = whereLabel(ns[0].lat, ns[0].lon), w2 = whereLabel(ns[ns.length - 1].lat, ns[ns.length - 1].lon);
-      if(w1 && w2 && w1 !== w2) it.area = `${w1} ~ ${w2.split(' ').slice(-1)[0]}`; }
-  });
-  // 순위: 상습 결빙지점 → 관측(위험) 일수 많은 곳 → 최저 노면 낮은 곳 → 긴 구간
-  merged.sort((a, b) => (b.hots.length > 0) - (a.hots.length > 0) || Math.max(b.days, b.hotDays) - Math.max(a.days, a.hotDays)
+    if(bd >= 1) return;
+    add(whereLabel(h.lat, h.lon) || '이 길', { s: cum[bi], e: cum[bi], at: cum[bi], lat: h.lat, lon: h.lon, min: h.minRoad ?? null, days: 0, sev: 2, dangerLen: 0, hots: [h], hotDays: h.dangerDays || 0 }); });
+  const list = [...areas.entries()].map(([area, a]) => ({ ...a, area, level: ['safe', 'caution', 'danger'][a.sev] }));
+  // 순위: 상습 결빙지점 → 위험·주의·낮음 → 관측(위험) 일수 많은 곳 → 최저 노면 낮은 곳
+  list.sort((a, b) => (b.hots.length > 0) - (a.hots.length > 0) || b.sev - a.sev || Math.max(b.days, b.hotDays) - Math.max(a.days, a.hotDays)
     || (a.min ?? 99) - (b.min ?? 99) || b.dangerLen - a.dangerLen);
-  return merged.slice(0, 3);
+  return list.slice(0, 3);
 }
 function renderTop3(st, fn, tn){
   const box = $('#homeTop3'), sp = topIceSpots(st.pts);
-  if(!sp.length){ box.innerHTML = `<p class="t3-msg">✅ ${esc(fn)} → ${esc(tn)}: 관측 기록상 새벽 결빙 위험 구간이 없었어요.<br><small style="font-weight:600">그래도 다리 위·그늘진 곳은 조심하세요.</small></p>`; return; }
-  const rng = it => Math.round(it.e) - Math.round(it.s) >= 2 ? `${Math.round(it.s)}~${Math.round(it.e)}km` : `${Math.round(it.s)}km`;
+  if(!sp.length){ box.innerHTML = `<p class="t3-msg">${esc(fn)} → ${esc(tn)}: 이 길은 새벽 관측 기록이 없어요.<br><small style="font-weight:600">다리 위·그늘진 곳은 조심하세요.</small></p>`; return; }
+  const LV = { danger: ['위험', 'd'], caution: ['주의', 'c'], safe: ['낮음', 's'] };
   const thin = sp.every(it => Math.max(it.days, it.hotDays) < 3);
-  box.innerHTML = `<h3>📍 ${esc(fn)} → ${esc(tn)} · 관측 기록상 가장 위험했던 곳 ${sp.length}<small>관측차량 새벽(4~8시) 실측 기록 · 누르면 결빙지도에서 보여 줘요</small></h3>
-    <div class="t3-list">${sp.map((it, k) => `<div class="t3${k === 0 ? ' open' : ''}">
-      <button type="button" class="t3-h" aria-expanded="${k === 0}"><i class="rk${it.hots.length ? ' hot' : ''}">${k + 1}</i><span class="nm">${esc(it.area || '구간')}</span><b class="tp num">${it.min != null ? T(it.min) : '—'}</b><span class="ar">▼</span></button>
+  box.innerHTML = `<h3>📍 ${esc(fn)} → ${esc(tn)} · 관측 기록 위험 순위 ${sp.length}곳<small>관측차량 새벽(4~8시) 실측 기록 · 누르면 결빙지도에서 보여 줘요</small></h3>
+    <div class="t3-list">${sp.map((it, k) => `<div class="t3 lv-${LV[it.level][1]}${k === 0 ? ' open' : ''}">
+      <button type="button" class="t3-h" aria-expanded="${k === 0}"><i class="rk${it.hots.length ? ' hot' : ''}">${k + 1}</i><span class="nm">${esc(it.area)}<em class="lvt">${LV[it.level][0]}</em></span><b class="tp num">${it.min != null ? T(it.min) : '—'}</b><span class="ar">▼</span></button>
       <div class="t3-b">
-        <div>새벽 최저 노면 ${it.min != null ? `<b>${T(it.min)}</b>` : '기록 없음'}</div>
-        <div>출발 후 약 ${rng(it)}${it.dangerLen >= 0.3 ? ` · 위험 구간 ${it.dangerLen.toFixed(1)}km` : ''}</div>
+        <div>새벽 최저 노면 ${it.min != null ? `<b>${T(it.min)}</b>` : '기록 없음'} · 결빙 ${LV[it.level][0]}</div>
+        <div>출발 후 약 ${Math.round(it.at)}km${it.dangerLen >= 0.3 ? ` · 위험 구간 ${it.dangerLen.toFixed(1)}km` : ''}</div>
         <div>${it.days ? `새벽 관측 ${it.days}일` : ''}${it.hots.length ? `${it.days ? ' · ' : ''}<span class="hot">★ 상습 결빙지점 (위험 ${it.hotDays}일)</span>` : ''}</div>
         <span class="go-gap"></span>
         <button type="button" class="t3-go" data-k="${k}">🗺 결빙지도에서 보기 ›</button>
       </div></div>`).join('')}</div>
-    <p class="t3-note">※ 예측값이 아닌 기상청 관측차량의 실측 기록이에요${thin ? '. 관측 일수가 적어 참고용이에요' : ''}.</p>`;
+    <p class="t3-note">※ 예측값이 아닌 기상청 관측차량의 실측 기록이에요${sp[0].level !== 'danger' ? '. 이 길은 새벽 결빙 위험 구간이 없었고, 그중 노면이 가장 차가웠던 곳이에요' : ''}${thin ? '. 관측 일수가 적어 참고용이에요' : ''}.</p>`;
   // 휴대폰: 하나만 펼친다(아코디언)
   box.querySelectorAll('.t3-h').forEach(h => h.addEventListener('click', () => {
     if(innerWidth >= 900) return;
@@ -2082,8 +2074,8 @@ function showSpotOnMap(it, rank, fn, tn){
   const sheet = $('#sheet');
   if(innerWidth < 900 && sheet.classList.contains('open')){ sheet.classList.remove('open'); $('#grab').setAttribute('aria-expanded', 'false'); $('#grabHint').textContent = '당겨서 펼치기 ▲'; }
   spotLayer.clearLayers().addTo(map);
-  const html = `<b>${rank}. ${esc(it.area || '구간')}</b><br>${esc(fn)} → ${esc(tn)} · 출발 후 약 ${Math.round(it.s)}km${it.min != null ? `<br>새벽 최저 노면 ${T(it.min)}` : ''}${it.days ? ` · 새벽 관측 ${it.days}일` : ''}${it.hots.length ? `<br>★ 상습 결빙지점 (위험 ${it.hotDays}일)` : ''}`;
-  const m = L.marker([it.lat, it.lon], { zIndexOffset: 600, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="ice-pin${it.hots.length ? ' hot' : ''}">${rank}</div>` }) }).bindPopup(html).addTo(spotLayer);
+  const html = `<b>${rank}. ${esc(it.area || '구간')}</b><br>${esc(fn)} → ${esc(tn)} · 출발 후 약 ${Math.round(it.at)}km · 결빙 ${({ danger: '위험', caution: '주의', safe: '낮음' })[it.level]}${it.min != null ? `<br>새벽 최저 노면 ${T(it.min)}` : ''}${it.days ? ` · 새벽 관측 ${it.days}일` : ''}${it.hots.length ? `<br>★ 상습 결빙지점 (위험 ${it.hotDays}일)` : ''}`;
+  const m = L.marker([it.lat, it.lon], { zIndexOffset: 600, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="ice-pin${it.hots.length ? ' hot' : ''}"${it.level === 'danger' ? '' : ` style="background:${it.level === 'caution' ? '#d97706' : '#0f9f8a'}"`}>${rank}</div>` }) }).bindPopup(html).addTo(spotLayer);
   setTimeout(() => { map.invalidateSize(); map.setView([it.lat, it.lon], 13); setTimeout(() => m.openPopup(), 350); }, innerWidth < 900 ? 320 : 80);
 }
 async function renderHome(){
