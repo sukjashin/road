@@ -101,7 +101,8 @@ function labelOf(lat, lon){
 /* 화물 목적지 방면 — 관측 경로가 지나간 권역 */
 const CORRIDORS = [
   { id: 'gwangju', name: '광주 도심·산단', desc: '하남·첨단·평동산단, 도심 외곽순환' },
-  { id: 'west', name: '나주·무안·목포 방면', desc: '나주, 함평, 무안, 남악, 목포항·대불산단' },
+  { id: 'west', name: '나주·무안·목포 방면', desc: '나주, 함평, 무안, 남악, 목포항·대불산단',
+    focus: [[34.74, 126.33], [35.13, 126.80]] },   // 지도 맞춤은 나주·함평·무안·목포만(해남·완도 쪽 남쪽 관측은 빼고)
   { id: 'north', name: '장성·담양 방면', desc: '장성, 담양 — 호남고속도로·국도 북부 축' },
   { id: 'east', name: '순천·여수·광양 방면', desc: '화순·곡성·구례, 순천, 벌교·고흥, 여수·광양 산단' }
 ];
@@ -290,7 +291,8 @@ const corridors = CORRIDORS.map(c => {
   const dawnDates = new Set(dRows.map(r => r.date));
   const cs = stats(rows), ds = stats(dRows);
   // 지도에서 방면을 고르면 이 범위로 맞춘다 — 결빙지도에 그리는 새벽 관측 범위(없으면 전체)
-  const bRows = dRows.length ? dRows : rows;
+  const inFocus = r => !c.focus || (r.lat >= c.focus[0][0] && r.lat <= c.focus[1][0] && r.lon >= c.focus[0][1] && r.lon <= c.focus[1][1]);
+  const fd = dRows.filter(inFocus), bRows = fd.length ? fd : dRows.length ? dRows : rows;
   const lats = bRows.map(r => r.lat), lons = bRows.map(r => r.lon);
   return {
     ...c,
