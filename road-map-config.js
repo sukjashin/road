@@ -11,11 +11,19 @@ window.ROAD_MAP_CONFIG = {
   //   표 머리글 예: 지점,지점명,위도,경도,시각,기온,시정   (기상청 이름 STN,TM,TA,VIS,LAT,LON 도 됨)
   //   한 지점에 여러 시각 줄이 있으면 마지막 줄 = 현재값, 최근 3시간 = 그래프
   awsUrl: '',
+  // (직접 지정할 때) 시정 자료 주소 — 기온 자료와 따로 받을 때만. 지점번호로 합쳐 표시함
+  //   기상청 서버에 올릴 때 예: awsUrl: '/gwangju/comis5_ftp/api1.jsp', visUrl: '/gwangju/comis5_ftp/api2.jsp'
+  visUrl: '',
+  // (기상청 서버에 올릴 때) 특보 이력 주소(api3.jsp), 시군 단기예보 주소(api4.jsp). 비워 두면 Vercel /api/wrn·/api/vfcst 사용
+  wrnUrl: '',
+  fcstRegUrl: '',
   // (직접 지정할 때) 단기예보 주소. 비워 두면 apiBase + '/api'. 지점 팝업에 '앞으로 6시간 예보' 그래프를 붙임
   fcstUrl: '',
   fcstChunk: 15,
   // 지점 위치: 비워 두면 aws-stations.js(aws-stations.csv에서 만든 100개 지점)를 씀
   awsStations: [],
+  // 고속도로 노면 실측(기상청 도로기상정보시스템). 비워 두면 기본 주소 사용, '' 대신 null이 아닌 빈 문자열을 주면 끔
+  // rwisUrl: 'https://rwis.kma.go.kr/ops/gis/getRoadTxtDataList.do',
   awsRefreshMin: 10,   // 자동 갱신 주기(분): 1 또는 10
   basemap: 'tiles',    // 'tiles' = 인터넷 지도(못 받으면 자동으로 내장 배경), 'vector' = 항상 내장 배경
   pressFrom: '2025.01.01',  // 이 날짜 이전 언론보도는 숨김
@@ -27,6 +35,8 @@ window.ROAD_MAP_CONFIG = {
   const sameSite = /\.vercel\.app$/.test(location.hostname);
   const base = sameSite ? '' : (c.apiBase || '').replace(/\/+$/, '');
   if(!sameSite && !base) return;
+  // 시험 모드: 주소 끝에 ?kma → 기상청 광주청 서버 자료 페이지(api1 기온·습도, api2 시정)로 표시
+  if(/[?&]kma\b/.test(location.search)){ c.awsUrl = base + '/api/kma?p=1'; c.visUrl = base + '/api/kma?p=2'; c.wrnUrl = base + '/api/kma?p=3'; c.fcstRegUrl = base + '/api/kma?p=4'; c.kmaTest = true; }
   if(!c.awsUrl) c.awsUrl = base + '/api/obs';
   if(!c.fcstUrl) c.fcstUrl = base + '/api';
 })(window.ROAD_MAP_CONFIG);

@@ -198,7 +198,7 @@ export async function diagnose(env, now = Date.now()){
   return out;
 }
 
-/* ---------- 단기예보(동네예보): 앞으로 약 3일, 1시간 간격 기온(TMP) ---------- */
+/* ---------- 단기예보(동네예보): 앞으로 약 3일, 1시간 간격 기온(TMP)·하늘(SKY)·강수형태(PTY)·강수확률(POP) ---------- */
 // 기준시각 02·05·08·11·14·17·20·23시, 10분 뒤 제공
 export function vilageBase(now = Date.now(), back = 0){
   const hours = [2, 5, 8, 11, 14, 17, 20, 23];
@@ -226,7 +226,12 @@ export async function vfcst(env, nx, ny){
       if(head.resultCode === '03') return null;
       if(head.resultCode !== '00') throw new Error(head.resultMsg || '기상청 응답 오류');
       const items = j.response.body.items.item || [];
-      return items.filter(i => i.category === 'TMP').map(i => ({ time: isoKst(i.fcstDate + i.fcstTime), t: +i.fcstValue }));
+      // 시각별 기온(t)에 하늘(sky 1·3·4)·강수형태(pty 0~4)·강수확률(pop %)을 붙인다 — '오늘 날씨' 표시용
+      const rows = new Map();
+      items.forEach(i => { if(!['TMP', 'SKY', 'PTY', 'POP'].includes(i.category)) return;
+        const k = i.fcstDate + i.fcstTime; if(!rows.has(k)) rows.set(k, { time: isoKst(k) });
+        rows.get(k)[{ TMP: 't', SKY: 'sky', PTY: 'pty', POP: 'pop' }[i.category]] = +i.fcstValue; });
+      return [...rows.values()].filter(r => r.t != null).sort((a, b) => a.time.localeCompare(b.time));
     });
     if(out) return out;
   }
