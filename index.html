@@ -606,7 +606,7 @@ function stamp(d = new Date()){
 
 /* ---------- ③ 지도 — 휴대폰·PC 조작 모두 허용 (장면 6) ---------- */
 const map = L.map('map', {
-  zoomControl: false, preferCanvas: true,
+  zoomControl: false, preferCanvas: true, zoomSnap: .25,   // 방면 맞춤이 한 단계씩 건너뛰어 너무 멀어지지 않게(확대·축소 버튼은 1단계)
   dragging: true, touchZoom: true, doubleClickZoom: true, scrollWheelZoom: true,
   boxZoom: true, keyboard: true, inertia: true, tap: true
 });
@@ -1252,7 +1252,8 @@ function select(id){
 function focusPad(){
   const m = map.getContainer().getBoundingClientRect(), sh = $('#sheet').getBoundingClientRect();
   const cover = innerWidth < 900 && sh.height > 0 && sh.top > m.top ? Math.max(0, m.bottom - sh.top) : 0;
-  return { paddingTopLeft: [20, 64], paddingBottomRight: [72, 20 + cover] };
+  const narrow = innerWidth < 900;   // 휴대폰은 오른쪽 버튼이 위쪽에만 있어 옆 여백을 좁게
+  return { paddingTopLeft: [narrow ? 12 : 20, 64], paddingBottomRight: [narrow ? 56 : 72, 16 + cover] };
 }
 map.fitBounds(allBounds, focusPad());
 zClass();
