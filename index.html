@@ -305,6 +305,8 @@ body[data-tab=route] .route-box{margin-top:0}
 .tabbar button .ic{font-size:20px;line-height:1;filter:grayscale(1);opacity:.6}
 .tabbar button[aria-current=page]{color:var(--ice)}
 .tabbar button[aria-current=page] .ic{filter:none;opacity:1}
+.tabbar .tl{display:flex;flex-direction:column;align-items:center;line-height:1.15}
+.tabbar .tl small{font-size:9.5px;font-weight:700;opacity:.85;letter-spacing:-.02em;white-space:nowrap}
 
 /* ⑥ 홈 — 날씨알리미처럼 큰 숫자 하나, 카드 셋, 특보 띠 */
 .view{position:fixed;z-index:1120;left:0;right:0;top:calc(var(--top) + env(safe-area-inset-top));bottom:calc(var(--tab) + env(safe-area-inset-bottom));
@@ -455,6 +457,7 @@ body[data-tab=route] .route-box{margin-top:0}
     grid-template-columns:repeat(4,auto);gap:4px;background:none;border:0;backdrop-filter:none}
   .tabbar button{flex-direction:row;gap:6px;padding:0 14px;border-radius:999px;font-size:14px}
   .tabbar button .ic{font-size:16px}
+  .tabbar .tl small{font-size:10px}
   .tabbar button[aria-current=page]{background:#e6effa}
   .view{left:0}
 }
@@ -597,8 +600,8 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
 
 <nav class="tabbar" aria-label="메뉴">
   <button type="button" data-tab="home" aria-current="page"><span class="ic">🏠</span>홈</button>
-  <button type="button" data-tab="map"><span class="ic">🗺</span>결빙지도</button>
-  <button type="button" data-tab="route"><span class="ic">🛣</span>내 경로</button>
+  <button type="button" data-tab="map"><span class="ic">🗺</span><span class="tl">결빙지도<small>(관측자료)</small></span></button>
+  <button type="button" data-tab="route"><span class="ic">🛣</span><span class="tl">내 경로<small>(실시간 자료)</small></span></button>
   <button type="button" data-tab="info"><span class="ic">⚠</span>특보·안내</button>
 </nav>
 
@@ -802,6 +805,17 @@ const iceLayer = L.layerGroup().addTo(map);
   const gap = ti => { const p = D.tracks[ti].pts; let L = 0, n = 0; for(let k = 1; k < p.length; k++){ const d = dist(p[k - 1][0], p[k - 1][1], p[k][0], p[k][1]); if(d < 3){ L += d; n++; } } return n ? L / n : 9; };
   const order = [...new Set(pts.map(q => q.ti))].map(ti => [ti, gap(ti)]).sort((x, y) => x[1] - y[1]).map(x => x[0]);
   const byTrack = new Map(); pts.forEach(q => (byTrack.get(q.ti) || byTrack.set(q.ti, []).get(q.ti)).push(q));
+  // 주의·위험 사이에 4.5km 안으로 끼어 있는 '안전'은 띄엄띄엄 끊겨 의미가 없으므로 주의로 메워 한 덩어리로 보여 준다
+  byTrack.forEach(list => {
+    for(let i = 0; i < list.length;){
+      if(list[i].worst >= 1){ i++; continue; }
+      let j = i; while(j + 1 < list.length && list[j + 1].worst < 1 && list[j + 1].i === list[j].i + 1) j++;
+      const prev = list[i - 1], next = list[j + 1];
+      const inside = prev && next && prev.worst >= 1 && next.worst >= 1 && prev.i === list[i].i - 1 && next.i === list[j].i + 1;
+      if(inside && runKm(list, i - 1, j + 1) < 4.5) for(let k = i; k <= j; k++) list[k].worst = 1;
+      i = j + 1;
+    }
+  });
   const runs = { safe: [], caution: [], danger: [] };
   order.forEach(ti => {
     const list = byTrack.get(ti);
