@@ -289,7 +289,9 @@ const corridors = CORRIDORS.map(c => {
   const dates = new Set(rows.map(r => r.date));
   const dawnDates = new Set(dRows.map(r => r.date));
   const cs = stats(rows), ds = stats(dRows);
-  const lats = rows.map(r => r.lat), lons = rows.map(r => r.lon);
+  // 지도에서 방면을 고르면 이 범위로 맞춘다 — 결빙지도에 그리는 새벽 관측 범위(없으면 전체)
+  const bRows = dRows.length ? dRows : rows;
+  const lats = bRows.map(r => r.lat), lons = bRows.map(r => r.lon);
   return {
     ...c,
     days: dates.size, dawnDays: dawnDates.size,

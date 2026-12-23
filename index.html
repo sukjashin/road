@@ -1242,10 +1242,19 @@ function select(id){
   list.querySelectorAll('.dest').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
   list.querySelectorAll('.dest-detail').forEach(d => { d.hidden = d.id !== 'det-' + id; });
   const c = D.corridors.find(x => x.id === id);
-  map.flyToBounds(c ? L.latLngBounds(c.bounds) : allBounds, { padding: [24, 24], duration: .6 });
+  // 휴대폰: 목록 판을 내려 지도를 넓게 보여 준다(다시 올리면 방면 설명이 보임)
+  const sheet = $('#sheet');
+  if(innerWidth < 900 && sheet.classList.contains('open')){ sheet.classList.remove('open'); $('#grab').setAttribute('aria-expanded', 'false'); $('#grabHint').textContent = '당겨서 펼치기 ▲'; }
+  setTimeout(() => map.flyToBounds(c ? L.latLngBounds(c.bounds) : allBounds, { ...focusPad(), duration: .6 }), innerWidth < 900 ? 320 : 0);
   try { localStorage.setItem('roadmap-dest', id); } catch(e) {}
 }
-map.fitBounds(allBounds, { padding: [24, 24] });
+// 지도 위를 가리는 것(위: 버튼 줄, 오른쪽: 확대·배경 버튼, 아래: 목록 판·범례)을 빼고 남은 곳 가운데에 맞춘다
+function focusPad(){
+  const m = map.getContainer().getBoundingClientRect(), sh = $('#sheet').getBoundingClientRect();
+  const cover = innerWidth < 900 && sh.height > 0 && sh.top > m.top ? Math.max(0, m.bottom - sh.top) : 0;
+  return { paddingTopLeft: [20, 64], paddingBottomRight: [72, 20 + cover] };
+}
+map.fitBounds(allBounds, focusPad());
 zClass();
 try { const s = localStorage.getItem('roadmap-dest'); if(s && s !== 'all' && D.corridors.some(c => c.id === s)) select(s); } catch(e) {}
 
