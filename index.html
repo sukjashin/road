@@ -922,26 +922,24 @@ const ROUTE_PLACES = [
   ['강진', 34.642, 126.767], ['완도', 34.311, 126.755]
 ];
 const PLACE_GROUPS = [['광주', [0]], ['장성·담양', [1, 2]], ['나주·무안·목포', [3, 4, 5]], ['순천·여수·광양', [6, 7, 8, 9, 10]], ['강진·완도', [11, 12]]];
-/* 주소 검색으로 고른 곳은 ROUTE_PLACES 뒤에 붙이고 이 휴대폰에 기억해 둔다 (최대 12곳) */
-const BASE_PLACES = ROUTE_PLACES.length, MAX_CUSTOM = 12;
-try { (JSON.parse(localStorage.getItem('roadmap-places') || '[]') || []).slice(-MAX_CUSTOM).forEach(p => {
-  if(Array.isArray(p) && typeof p[0] === 'string' && isFinite(p[1]) && isFinite(p[2]) && p[1] > 33 && p[1] < 36 && p[2] > 125 && p[2] < 128) ROUTE_PLACES.push([p[0].slice(0, 60), +p[1], +p[2], typeof p[3] === 'string' ? p[3].slice(0, 60) : null]);
-}); } catch(e) {}
-const PLACE_SELECTS = ['#routeFrom', '#routeTo', '#tripFrom', '#tripTo'];
+/* 출발·도착 목록에는 관측한 대표지역만 둔다. '내 경로'에서 주소로 검색한 곳은 그때 한 곳만 '내 경로' 칸에 잠깐 넣고 기억하지 않는다 */
+const BASE_PLACES = ROUTE_PLACES.length;
+try { localStorage.removeItem('roadmap-places'); } catch(e) {}   // 예전에 기억해 둔 '주소로 찾은 곳' 명단 지우기
+const SEARCH_GROUP = '검색한 곳';
 function placeOption(sel, i){
   const el = typeof sel === 'string' ? $(sel) : sel, o = new Option(ROUTE_PLACES[i][0], i);
-  if(i < BASE_PLACES){ const gn = (PLACE_GROUPS.find(g => g[1].includes(i)) || ['기타'])[0];
-    let g = [...el.querySelectorAll('optgroup')].find(x => x.label === gn); if(!g){ g = document.createElement('optgroup'); g.label = gn; const cus = [...el.querySelectorAll('optgroup')].find(x => x.label === '주소로 찾은 곳'); el.insertBefore(g, cus || null); }
-    g.appendChild(o); return; }
-  let g = el.querySelector('optgroup'); if(!g){ g = document.createElement('optgroup'); g.label = '주소로 찾은 곳'; el.appendChild(g); }
+  const gn = i < BASE_PLACES ? (PLACE_GROUPS.find(g => g[1].includes(i)) || ['기타'])[0] : SEARCH_GROUP;
+  let g = [...el.querySelectorAll('optgroup')].find(x => x.label === gn);
+  if(!g){ g = document.createElement('optgroup'); g.label = gn; el.appendChild(g); }
   g.appendChild(o);
 }
-function fillPlaces(sel){ ROUTE_PLACES.forEach((_, i) => placeOption(sel, i)); }
+function fillPlaces(sel){ for(let i = 0; i < BASE_PLACES; i++) placeOption(sel, i); }
 function addPlace(label, lat, lon, query){
-  const have = ROUTE_PLACES.findIndex(p => p[0] === label); if(have >= 0) return have;
+  const have = ROUTE_PLACES.findIndex((p, k) => k < BASE_PLACES && p[0] === label); if(have >= 0) return have;
   ROUTE_PLACES.push([label, lat, lon, query || null]); const i = ROUTE_PLACES.length - 1;
-  PLACE_SELECTS.forEach(s => placeOption(s, i));
-  try { localStorage.setItem('roadmap-places', JSON.stringify(ROUTE_PLACES.slice(BASE_PLACES).slice(-MAX_CUSTOM))); } catch(e) {}
+  ['#routeFrom', '#routeTo'].forEach(sid => { const el = $(sid), keep = el.value;
+    el.querySelectorAll('optgroup').forEach(g => { if(g.label === SEARCH_GROUP) g.remove(); });   // 검색한 곳은 한 곳만
+    placeOption(el, i); if([...el.options].some(o => o.value === keep)) el.value = keep; });
   return i;
 }
 const km = (a, b, c, d) => { const t = Math.PI / 180, x = (c - a) * t, y = (d - b) * t * Math.cos((a + c) / 2 * t); return 6371 * Math.hypot(x, y); };
@@ -2166,7 +2164,7 @@ async function renderHome(){
   const f = $('#tripFrom'), t = $('#tripTo');
   fillPlaces(f); fillPlaces(t);
   let saved = {}; try { saved = JSON.parse(localStorage.getItem('roadmap-trip2') || '{}'); } catch(e) {}
-  const okIdx = v => Number.isInteger(v) && v >= 0 && v < ROUTE_PLACES.length;
+  const okIdx = v => Number.isInteger(v) && v >= 0 && v < BASE_PLACES;
   f.value = okIdx(saved.fi) ? saved.fi : 0; t.value = okIdx(saved.ti) ? saved.ti : 5;
   const apply = () => {
     trip = { fi: +f.value, ti: +t.value };
@@ -2187,8 +2185,6 @@ async function renderHome(){
     $('#pkTitle').textContent = w === 'to' ? '도착지 고르기' : '출발지 고르기';
     $('#pkBody').innerHTML = PLACE_GROUPS.map(([g, ids]) => `<div class="pk-g"><span>${esc(g)}</span><div>${ids.map(i =>
       `<button type="button" data-i="${i}" aria-pressed="${+sel.value === i}"${+other.value === i ? ' disabled title="출발지와 도착지가 같아요"' : ''}>${esc(ROUTE_PLACES[i][0])}</button>`).join('')}</div></div>`).join('')
-      + (ROUTE_PLACES.length > BASE_PLACES ? `<div class="pk-g"><span>주소로 찾은 곳</span><div>${ROUTE_PLACES.slice(BASE_PLACES).map((p, k) =>
-      `<button type="button" data-i="${BASE_PLACES + k}" aria-pressed="${+sel.value === BASE_PLACES + k}"${+other.value === BASE_PLACES + k ? ' disabled' : ''}>${esc(p[0])}</button>`).join('')}</div></div>` : '')
       + `<p class="pk-note">산단 등 자세한 곳은 '내 경로'에서 주소로 찾을 수 있어요.</p>`;
     pk.hidden = false;
     pk.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => { sel.value = b.dataset.i; close(); apply(); }));
