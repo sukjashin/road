@@ -348,8 +348,8 @@ fs.writeFileSync(path.join(OUT, '결빙지수_지도.html'), mapHtml);
 
 /* ---------- 여러 날: 이틀 비교 4단계(관측자 기준) ---------- */
 //   위험 = 이틀 모두 관측한 곳에서 이틀 모두 하위 5%
-//   주의 = 이틀 모두 하위 10% 안(이틀 모두 하위 5%는 위의 위험)
-//   관심 = 이틀 중 하루만 하위 5%  (하루만 지나간 길의 하위 5%도 여기)
+//   주의 = 이틀 모두 하위 5~10%
+//   관심 = 이틀 중 하루만 하위 5%  (다른 날이 5~10%인 곳, 하루만 지나간 길의 하위 5%도 여기)
 //   해당없음 = 그 밖
 let dangerHtml = null;
 if(multi){
@@ -357,7 +357,7 @@ if(multi){
   pts.forEach(p => {
     const la = p.only ? p.lv : p.lvs[dA.day], lb = p.only ? undefined : p.lvs[dB.day];
     p.la = la; p.lb = lb;
-    if(la != null && lb != null) p.k2 = la === 3 && lb === 3 ? 3 : la >= 2 && lb >= 2 ? 2 : (la === 3 || lb === 3) ? 1 : 0;
+    if(la != null && lb != null) p.k2 = la === 3 && lb === 3 ? 3 : la === 2 && lb === 2 ? 2 : (la === 3 || lb === 3) ? 1 : 0;
     else p.k2 = (la === 3 || lb === 3) ? 1 : 0;
   });
   const runsOf = k => { const out = []; let cur = null; pts.forEach((p, i) => { if(p.k2 !== k) return; if(cur && pts[cur[cur.length - 1]].seg === p.seg && p.x - pts[cur[cur.length - 1]].x <= 0.15) cur.push(i); else { cur = [i]; out.push(cur); } }); return out; };
@@ -396,7 +396,7 @@ if(multi){
   };
   const LD = { route: mapData.route, runs: Object.fromEntries([1, 2, 3].map(k2 => [k2, runs[k2].map(ix => { const r = info(ix, k2); return { c: ll(ix), len: Math.round(r.len), label: r.label, tA: r.tA, tB: r.tB }; })])),
     top: list.slice(0, 10).map(r => ({ rank: r.rank, k: r.k, lat: r.lat, lon: r.lon, label: r.label, len: Math.round(r.len) })) };
-  const DESC = { 3: '이틀 모두 하위 5%', 2: '이틀 모두 하위 10% 안', 1: '이틀 중 하루만 하위 5%', 0: '그 밖' };
+  const DESC = { 3: '이틀 모두 하위 5%', 2: '이틀 모두 하위 5~10%', 1: '이틀 중 하루만 하위 5% (다른 날 5~10% 포함)', 0: '그 밖' };
   const leg = [3, 2, 1, 0].map(k2 => `<span><i style="background:${C[k2]}"></i>${NAME[k2]}</span>`).join('') + '<span>①… 위험·주의 긴 순 10곳</span>';
   const sumRows = [3, 2, 1].map(k2 => `<tr><td><span class="b r${k2}">${NAME[k2]}</span></td><td class="l">${DESC[k2]}</td><td>${f1(kmOf(k2))}km</td><td>${runs[k2].length}곳</td></tr>`).join('')
     + `<tr><td><span class="b" style="background:${C[0]}">${NAME[0]}</span></td><td class="l">${DESC[0]}</td><td>${f1(pts.length * P.stepM / 1000 - kmOf(1) - kmOf(2) - kmOf(3))}km</td><td>—</td></tr>`;
@@ -421,7 +421,7 @@ if(multi){
 <p class="sub">관심(하루만 하위 5%) ${runs[1].length}곳은 지도에만 표시했습니다.</p>
 <h2>4. 만든 방법</h2><ul>
 <li>날마다 그날 주행 안에서 따로 DT·ΔDT의 하위 5%·10% 지점을 고른 뒤, 같은 곳(${MATCH_KM * 1000}m 안)끼리 짝지어 비교했습니다. 지도 선은 ${mmdd(dB.day)} 경로를 기준으로 하고, ${mmdd(dA.day)}에만 지나간 길을 덧붙였습니다.</li>
-<li><b>위험</b> = 이틀 모두 하위 5%, <b>주의</b> = 이틀 모두 하위 10% 안(위험 제외), <b>관심</b> = 이틀 중 하루만 하위 5%(하루만 지나간 길의 하위 5% 포함), <b>해당없음</b> = 그 밖.</li>
+<li><b>위험</b> = 이틀 모두 하위 5%, <b>주의</b> = 이틀 모두 하위 5~10%, <b>관심</b> = 이틀 중 하루만 하위 5%(다른 날이 5~10%인 곳, 하루만 지나간 길의 하위 5% 포함), <b>해당없음</b> = 그 밖.</li>
 <li>같은 단계가 150m 안에 이어지면 한 구간으로 셉니다.</li>
 <li>이틀 모두 나타난 곳(위험·주의)은 날씨가 달라도 <b>되풀이해서 주변보다 차가운 곳</b>이라 살얼음 취약구간으로 믿을 만합니다.</li>
 <li>근거: 박문수 외(2021), 「도로기상차량으로 관측한 노면온도자료를 이용한 도로살얼음 취약 구간 산정」, 『대기』 31(5), 525–537.</li></ul>
