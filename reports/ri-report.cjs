@@ -85,10 +85,33 @@ const secs = sections.map(s => {
 
 const f1 = v => v.toFixed(1), f2 = v => v.toFixed(2);
 const n1 = idx.RI.filter(v => v === 1).length, n2 = idx.RI.filter(v => v === 2).length;
+// 한눈에 보이게(지도·보고서·표 공통): 1km 안에 이어지는 구간들을 한 '묶음'으로 합치고, 묶음 단계는 그 안의 가장 높은 단계(합치기 규칙과 같음)
+const ZONE_GAP_KM = Number(process.env.ZONE_GAP || 1);
+const zones = [];
+[...secs].sort((a, b) => a.ix[0] - b.ix[0]).forEach(sc => {
+  const z = zones[zones.length - 1];
+  if(z && pts[z.end].seg === pts[sc.ix[0]].seg && sc.x0 - pts[z.end].x <= ZONE_GAP_KM){ z.end = sc.ix[sc.ix.length - 1]; z.secs.push(sc); }
+  else zones.push({ start: sc.ix[0], end: sc.ix[sc.ix.length - 1], secs: [sc] });
+});
+zones.forEach(z => {
+  z.lv = Math.max(...z.secs.map(s => s.riMax));
+  z.len = (pts[z.end].x - pts[z.start].x) * 1000 + P.stepM;
+  z.roadMin = Math.min(...z.secs.map(s => s.roadMin));
+  z.dtMin = Math.min(...z.secs.map(s => s.dtMin));
+  z.best = Math.min(...z.secs.map(s => s.rank));
+  z.ri2 = z.secs.reduce((a, s) => a + s.ri2, 0);
+  z.hot = z.secs.reduce((a, s) => a + s.len, 0);   // 묶음 안 실제 취약구간 길이 합
+  z.x0 = pts[z.start].x; z.x1 = pts[z.end].x;
+  const mid = pts[Math.floor((z.start + z.end) / 2)];
+  z.lat = mid.lat; z.lon = mid.lon; z.label = labelOf(mid.lat, mid.lon);
+  z.t = `${pts[z.start].time}~${pts[z.end].time}`;
+});
+zones.sort((a, b) => b.lv - a.lv || b.ri2 - a.ri2 || a.dtMin - b.dtMin).forEach((z, k) => { z.rank = k + 1; });
+console.log(`지도 묶음(${ZONE_GAP_KM}km): ${zones.length}곳 ${(zones.reduce((a, z) => a + z.len, 0) / 1000).toFixed(1)}km — 위험 ${zones.filter(z => z.lv === 3).length}·주의 ${zones.filter(z => z.lv === 2).length}·관심 ${zones.filter(z => z.lv === 1).length}`);
 // 연달아 있는 구간은 그 안의 가장 높은 단계로 통일한다(관측자 요청):
 //   위험+주의 → 위험, 주의+관심 → 주의, 위험+주의+관심 → 위험, 관심만 → 관심
 const SL = new Array(pts.length).fill(0);
-secs.forEach(sc => sc.ix.forEach(i => { SL[i] = sc.riMax; }));   // 표에 실린 구간(100m 이상)만 — 지도·표 숫자가 같게
+zones.forEach(z => z.secs.forEach(sc => sc.ix.forEach(i => { SL[i] = z.lv; })));   // 색은 실제 취약구간 위에만, 단계는 묶음 단계
 const nLv = [0, 1, 2, 3].map(k => SL.filter(v => v === k).length);
 const nPt = [0, 1, 2, 3].map(k => LV.filter(v => v === k).length);
 const total = pts.length ? pts[pts.length - 1].x : 0;
@@ -102,11 +125,11 @@ const summary = {
 };
 console.log(`${summary.day} ${summary.t0}~${summary.t1} | 원자료 ${rows.length}행(낮 ${dayRows.length}행 제외) → 50m 점 ${pts.length}개, ${f1(total)}km`);
 console.log(`점 단계 위험 ${nPt[3]}·주의 ${nPt[2]}·관심 ${nPt[1]} / 구간 통일 후 위험 ${nLv[3]}·주의 ${nLv[2]}·관심 ${nLv[1]}·해당없음 ${nLv[0]}점 → 관심 이상 구간 ${secs.length}곳 (합 ${f1(lenSum / 1000)}km)`);
-secs.slice(0, 15).forEach(s => console.log(`${s.rank}. ${NAME[s.riMax]} ${s.label} ${s.t0}~${s.t1} ${Math.round(s.len)}m DTmin ${f2(s.dtMin)} 노면 ${f1(s.roadMin)}℃`));
+zones.slice(0, 12).forEach(z => console.log(`${z.rank}. ${NAME[z.lv]} ${z.label} ${z.t} ${Math.round(z.len)}m(구간 ${z.secs.length}개) DTmin ${f2(z.dtMin)} 노면 ${f1(z.roadMin)}℃`));
 
 /* ---------- 표(CSV, 엑셀에서 바로 열리게 BOM) ---------- */
-const csvHead = ['순위', '단계', '위험 점 수(50m)', '위치', '시각', '구간 길이(m)', '주행거리(km) 시작', '주행거리(km) 끝', '최저 노면온도편차(DT)', '최저 노면온도(℃)', '평균 노면온도(℃)', '위도', '경도'];
-const csv = [csvHead, ...secs.map(s => [s.rank, NAME[s.riMax], s.ri2, s.label, `${s.t0}~${s.t1}`, Math.round(s.len), f2(s.x0), f2(s.x1), f2(s.dtMin), f1(s.roadMin), f1(s.roadMean), s.lat.toFixed(5), s.lon.toFixed(5)])]
+const csvHead = ['순위', '단계', '위치', '시각', '묶음 길이(m)', '묶은 구간 수', '취약구간 길이 합(m)', '위험 점 수(50m)', '주행거리(km) 시작', '주행거리(km) 끝', '최저 노면온도편차(DT)', '최저 노면온도(℃)', '위도', '경도'];
+const csv = [csvHead, ...zones.map(z => [z.rank, NAME[z.lv], z.label, z.t, Math.round(z.len), z.secs.length, Math.round(z.hot), z.ri2, f2(z.x0), f2(z.x1), f2(z.dtMin), f1(z.roadMin), z.lat.toFixed(5), z.lon.toFixed(5)])]
   .map(r => r.map(v => /[",]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\r\n');
 fs.writeFileSync(path.join(OUT, '취약구간표.csv'), '\ufeff' + csv);
 
@@ -147,7 +170,7 @@ function svgMap(W, H){
     });
     out();
   });
-  secs.slice(0, 10).forEach(sc => {
+  zones.slice(0, 10).forEach(sc => {
     g += `<circle cx="${X(sc.lon)}" cy="${Y(sc.lat)}" r="9" fill="#fff" stroke="#222" stroke-width="1.5"/><text x="${X(sc.lon)}" y="${(+Y(sc.lat) + 4).toFixed(1)}" font-size="11" font-weight="700" text-anchor="middle" fill="#222">${sc.rank}</text>`;
   });
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" xmlns="http://www.w3.org/2000/svg" style="background:#eaf1f6;border-radius:8px">${g}</svg>`;
@@ -177,7 +200,7 @@ function svgProfile(W, H){
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" xmlns="http://www.w3.org/2000/svg">${g}</svg>`;
 }
 
-const tableRows = secs.map(s => `<tr><td>${s.rank}</td><td><span class="b r${s.riMax}">${NAME[s.riMax]}</span></td><td class="l">${esc(s.label)}</td><td>${s.t0}${s.t1 !== s.t0 ? '~' + s.t1 : ''}</td><td>${Math.round(s.len)}</td><td>${f2(s.dtMin)}</td><td>${f1(s.roadMin)}</td><td>${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}</td></tr>`).join('');
+const tableRows = zones.map(z => `<tr><td>${z.rank}</td><td><span class="b r${z.lv}">${NAME[z.lv]}</span></td><td class="l">${esc(z.label)}</td><td>${z.t}</td><td>${z.len >= 1000 ? f1(z.len / 1000) + 'km' : Math.round(z.len) + 'm'}</td><td>${z.secs.length}</td><td>${f2(z.dtMin)}</td><td>${f1(z.roadMin)}</td><td>${z.lat.toFixed(4)}, ${z.lon.toFixed(4)}</td></tr>`).join('');
 
 const css = `
 @page{size:A4;margin:14mm 12mm}
@@ -186,7 +209,7 @@ const css = `
 h1{font-size:21px;margin:0 0 2px}h2{font-size:15px;margin:22px 0 8px;padding-bottom:4px;border-bottom:2px solid #1f3b63;color:#1f3b63}
 .sub{color:#666;margin-bottom:14px}
 .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.kpi div{background:#f5f7fa;border-radius:8px;padding:9px 11px}.kpi b{display:block;font-size:19px}.kpi span{color:#666;font-size:11.5px}
-table{border-collapse:collapse;width:100%;font-size:11.5px}th,td{border-bottom:1px solid #e3e3e3;padding:5px 6px;text-align:center}th{background:#f0f3f7}td.l{text-align:left}
+table{border-collapse:collapse;width:100%;font-size:11.5px}th,td{border-bottom:1px solid #e3e3e3;padding:5px 6px;text-align:center}th{background:#f0f3f7}th,td{white-space:nowrap}td.l{text-align:left;white-space:normal}
 tr{page-break-inside:avoid}
 .b{display:inline-block;border-radius:10px;padding:0 8px;font-weight:700;font-size:11px;color:#fff}.b.r1{background:${C[1]};color:#0b0b0b}.b.r2{background:${C[2]}}.b.r3{background:${C[3]}}.lvt td:first-child{text-align:left}
 .leg{display:flex;gap:16px;font-size:11.5px;margin:6px 0}.leg i{display:inline-block;width:22px;height:5px;border-radius:3px;vertical-align:middle;margin-right:5px}
@@ -195,21 +218,21 @@ ul{margin:4px 0;padding-left:18px}.note{background:#fff8ec;border-left:4px solid
 
 const legend = `<div class="leg">${[3, 2, 1, 0].map(k => `<span><i style="background:${C[k]}"></i>${NAME[k]}</span>`).join('')}<span>①… 구간 순위(상위 10곳)</span></div>`;
 const LVDESC = { 3: '하위 5%(논문 RI 2) 지점이 들어 있는 구간 — 위험+주의(+관심)', 2: '하위 5~10%(논문 RI 1) 지점이 가장 높은 구간 — 주의+관심', 1: '하위 10~20% 지점만 있는 구간', 0: '그 밖' };
-const lvRows = [3, 2, 1, 0].map(k => `<tr><td><span class="b r${k}"${k ? '' : ' style="background:#9a9a9a"'}>${NAME[k]}</span></td><td class="l">${LVDESC[k]}</td><td>${f1(nLv[k] * P.stepM / 1000)}km</td><td>${(nLv[k] / pts.length * 100).toFixed(1)}%</td><td>${k ? secs.filter(s => s.riMax === k).length + '곳' : '—'}</td></tr>`).join('');
+const lvRows = [3, 2, 1, 0].map(k => `<tr><td><span class="b r${k}"${k ? '' : ' style="background:#9a9a9a"'}>${NAME[k]}</span></td><td class="l">${LVDESC[k]}</td><td>${f1(nLv[k] * P.stepM / 1000)}km</td><td>${(nLv[k] / pts.length * 100).toFixed(1)}%</td><td>${k ? zones.filter(z => z.lv === k).length + '곳' : '—'}</td></tr>`).join('');
 const report = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>도로살얼음 취약구간 4단계 — ${summary.day}</title><style>${css}</style></head><body><div class="wrap">
 <h1>도로살얼음 취약구간 산정 결과 — ${summary.day}</h1>
 <div class="sub">광주지방기상청 관측과 · 도로기상관측차량 1초 자료 · 결빙지수(RI) 방법(박문수 외, 2021) · 4단계(위험·주의·관심·해당없음)</div>
 <div class="kpi">
 <div><b>${f1(total)}km</b><span>분석 주행거리 (${summary.t0}~${summary.t1})</span></div>
-<div><b style="color:${C[3]}">${secs.filter(s => s.riMax === 3).length}곳</b><span>위험 구간</span></div>
-<div><b style="color:#c4621f">${secs.filter(s => s.riMax === 2).length}곳</b><span>주의 구간 · 관심 ${secs.filter(s => s.riMax === 1).length}곳</span></div>
+<div><b style="color:${C[3]}">${zones.filter(z => z.lv === 3).length}곳</b><span>위험 (취약구간 ${zones.length}곳 중)</span></div>
+<div><b style="color:#c4621f">${zones.filter(z => z.lv === 2).length}곳</b><span>주의 · 관심 ${zones.filter(z => z.lv === 1).length}곳</span></div>
 <div><b>${f1(summary.roadMin)}~${f1(summary.roadMax)}℃</b><span>노면온도 범위</span></div></div>
-<h2>1. 단계별 요약 <small style="font-weight:400;color:#666;font-size:11.5px">(연달아 있는 구간은 가장 높은 단계로 합침)</small></h2>
-<table class="lvt"><thead><tr><th>단계</th><th>기준</th><th>거리</th><th>비율</th><th>구간 수</th></tr></thead><tbody>${lvRows}</tbody></table>
+<h2>1. 단계별 요약 <small style="font-weight:400;color:#666;font-size:11.5px">(${ZONE_GAP_KM}km 안에 이어진 구간은 한 곳으로 묶고 가장 높은 단계로 표시)</small></h2>
+<table class="lvt"><thead><tr><th>단계</th><th>기준</th><th>취약구간 길이</th><th>비율</th><th>묶음 수</th></tr></thead><tbody>${lvRows}</tbody></table>
 <h2>2. 취약구간 지도</h2>${legend}${svgMap(860, 400)}
 <h2>3. 거리에 따른 노면온도와 단계</h2>${svgProfile(860, 190)}
-<h2 class="pb">4. 취약구간 표 (위험한 순)</h2>
-<table><thead><tr><th>순위</th><th>단계</th><th>위치</th><th>시각</th><th>길이(m)</th><th>최저 DT</th><th>최저 노면(℃)</th><th>위도, 경도</th></tr></thead><tbody>${tableRows}</tbody></table>
+<h2 class="pb">4. 취약구간 표 (위험한 순, ${zones.length}곳)</h2>
+<table><thead><tr><th>순위</th><th>단계</th><th>위치</th><th>시각</th><th>묶음 길이</th><th>묶은 구간</th><th>최저 DT</th><th>최저 노면(℃)</th><th>위도, 경도</th></tr></thead><tbody>${tableRows}</tbody></table>
 <h2>5. 계산 방법</h2><ul>
 <li><b>자료</b>: ${esc(file)} 중 새벽 관측(${summary.t0}~${summary.t1}) ${rows.length.toLocaleString()}행. 낮 관측 ${dayRows.length.toLocaleString()}행(09:30~18:00)은 햇빛·그늘 영향으로 논문처럼 뺐습니다. 기상청 주차장 안 기록도 뺐습니다.</li>
 <li><b>공간 자료</b>: 달린 거리 ${P.stepM}m 간격으로 보간 → ${pts.length.toLocaleString()}점.</li>
@@ -218,35 +241,16 @@ const report = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><titl
 <li><b>결빙지수(논문)</b>: DT·ΔDT가 이날 주행의 하위 10%면 RI 1, 하위 5%면 RI 2. RI = max(RI1, RI2).</li>
 <li><b>4단계</b>: 위험 = RI 2(하위 5%), 주의 = RI 1(하위 5~10%), 관심 = 하위 10~20%(논문 기준에 한 단계를 더한 것), 해당없음 = 그 밖. DT와 ΔDT 중 더 높은 단계를 씁니다.</li>
 <li><b>연달아 있는 단계 합치기</b>: 붙어 있는 구간은 가장 높은 단계로 통일합니다 — 위험+주의 → <b>위험</b>, 주의+관심 → <b>주의</b>, 위험+주의+관심 → <b>위험</b>, 관심만 → 관심. 지도·그래프·표 모두 이 단계로 표시합니다.</li>
-<li><b>취약구간</b>: 관심 이상인 점을 150m 이내 틈까지 한 구간으로 묶고, 100m 미만은 뺐습니다. 구간 단계는 그 안의 가장 높은 단계이며, 순위는 단계 → 위험 점 수 → 최저 DT 순입니다.</li></ul>
+<li><b>취약구간</b>: 관심 이상인 점을 150m 이내 틈까지 한 구간으로 묶고, 100m 미만은 뺐습니다(${secs.length}개).</li>
+<li><b>한 곳으로 묶기</b>: ${ZONE_GAP_KM}km 안에 이어진 구간들은 한 곳으로 묶어 ${zones.length}곳으로 정리했습니다. 단계는 위 합치기 규칙대로 그 안의 가장 높은 단계이고, 지도 색은 실제 취약구간 위에만 칠했습니다(빈 도로까지 칠하면 위험 거리가 부풀어 보이므로). 순위는 단계 → 위험 점 수 → 최저 DT 순입니다.</li></ul>
 <h2>6. 읽을 때 주의</h2><div class="note"><ul>
-<li>단계는 <b>그날 주변보다 상대적으로 차가운 곳</b>입니다. 이날 노면온도는 ${f1(summary.roadMin)}~${f1(summary.roadMax)}℃였고, 취약구간 중 최저 노면온도가 1℃ 이하인 곳은 ${secs.filter(s => s.roadMin <= 1).length}곳입니다. 단계가 높아도 실제 결빙 여부는 노면온도와 함께 봐야 하며, 추워지는 날 먼저 얼 가능성이 큰 곳으로 봅니다.</li>
+<li>단계는 <b>그날 주변보다 상대적으로 차가운 곳</b>입니다. 이날 노면온도는 ${f1(summary.roadMin)}~${f1(summary.roadMax)}℃였고, 취약구간 중 최저 노면온도가 1℃ 이하인 곳은 ${zones.filter(z => z.roadMin <= 1).length}곳입니다. 단계가 높아도 실제 결빙 여부는 노면온도와 함께 봐야 하며, 추워지는 날 먼저 얼 가능성이 큰 곳으로 봅니다.</li>
 <li>하루(한 번 주행) 결과입니다. 같은 곳이 다른 날에도 취약하게 나오는지 반복 확인이 필요합니다.</li>
 <li>위치 이름은 가까운 시·군·생활권 기준이며 도로명은 자료에 없어 쓰지 않았습니다.</li><li>근거:  박문수 외(2021), 「도로기상차량으로 관측한 노면온도자료를 이용한 도로살얼음 취약 구간 산정」, 『대기』 31(5), 525–537. doi:10.14191/Atmos.2021.31.5.525</li></ul></div>
 </div></body></html>`;
 fs.writeFileSync(path.join(OUT, '결빙지수_보고서.html'), report);
 
 /* ---------- 인터랙티브 지도(Leaflet, 인터넷 지도 배경) ---------- */
-// 지도는 한눈에 보이게: 1km 안에 이어지는 구간들을 한 '묶음'으로 합치고, 묶음 단계는 그 안의 가장 높은 단계(합치기 규칙과 같음)
-const ZONE_GAP_KM = Number(process.env.ZONE_GAP || 1);
-const zones = [];
-[...secs].sort((a, b) => a.ix[0] - b.ix[0]).forEach(sc => {
-  const z = zones[zones.length - 1];
-  if(z && pts[z.end].seg === pts[sc.ix[0]].seg && sc.x0 - pts[z.end].x <= ZONE_GAP_KM){ z.end = sc.ix[sc.ix.length - 1]; z.secs.push(sc); }
-  else zones.push({ start: sc.ix[0], end: sc.ix[sc.ix.length - 1], secs: [sc] });
-});
-zones.forEach(z => {
-  z.lv = Math.max(...z.secs.map(s => s.riMax));
-  z.len = (pts[z.end].x - pts[z.start].x) * 1000 + P.stepM;
-  z.roadMin = Math.min(...z.secs.map(s => s.roadMin));
-  z.dtMin = Math.min(...z.secs.map(s => s.dtMin));
-  z.best = Math.min(...z.secs.map(s => s.rank));
-  const mid = pts[Math.floor((z.start + z.end) / 2)];
-  z.lat = mid.lat; z.lon = mid.lon; z.label = labelOf(mid.lat, mid.lon);
-  z.t = `${pts[z.start].time}~${pts[z.end].time}`;
-});
-zones.sort((a, b) => b.lv - a.lv || a.best - b.best).forEach((z, k) => { z.rank = k + 1; });
-console.log(`지도 묶음(${ZONE_GAP_KM}km): ${zones.length}곳 ${(zones.reduce((a, z) => a + z.len, 0) / 1000).toFixed(1)}km — 위험 ${zones.filter(z => z.lv === 3).length}·주의 ${zones.filter(z => z.lv === 2).length}·관심 ${zones.filter(z => z.lv === 1).length}`);
 // 경로(회색, 토막별)와 묶음별 취약구간 선 — 묶음 안 구간은 모두 묶음 단계 색
 const route = [];
 let rr = null;
