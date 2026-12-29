@@ -155,6 +155,8 @@ a{color:var(--ice)}
 .legend [hidden]{display:none}
 .legend.aws-on .aws-only{display:flex}
 .legend .rw-only{display:none}
+.legend .ri-only{display:none}.legend.ri-on .ri-only{display:flex}.legend.ri-on .ice-only{display:none}.legend .ri-head{font-weight:800;font-size:11.5px;color:var(--sub)}
+body[data-tab=route] .layer.map-only{display:none}   /* 취약구간은 결빙지도에서만 */
 .legend.rw-on .rw-only{display:flex}
 .legend i.dot{width:7px;height:7px;border-radius:50%;margin:0 5px}
 .legend i.dia{width:7px;height:7px;border-radius:1px;transform:rotate(45deg);margin:0 5px}
@@ -513,15 +515,21 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
 <div id="map" role="application" aria-label="도로 결빙 지도. 끌어서 이동, 휠이나 두 손가락으로 확대·축소, 키보드 방향키와 +/− 키도 됩니다."></div>
 
 <nav class="layers" aria-label="지도에 보일 자료">
-  <button class="layer" type="button" data-layer="ice" aria-pressed="true">결빙 구간</button>
+  <button class="layer map-only" type="button" data-layer="ri" aria-pressed="true">취약구간</button>
+  <button class="layer" type="button" data-layer="ice" aria-pressed="true">노면온도</button>
   <button class="layer route-only" type="button" data-layer="aws" aria-pressed="false"><span class="ic">🌡</span>기온·안개</button>
   <button class="layer route-only" type="button" data-layer="rwis" aria-pressed="false"><span class="ic">🛣</span>고속도로 노면</button>
 </nav>
 
 <div class="legend" aria-label="범례">
-  <span><i style="background:var(--danger)"></i>위험</span>
-  <span><i style="background:var(--caution)"></i>주의</span>
-  <span><i style="background:var(--safe)"></i>안전</span>
+  <span class="ice-only"><i style="background:var(--danger)"></i>위험</span>
+  <span class="ice-only"><i style="background:var(--caution)"></i>주의</span>
+  <span class="ice-only"><i style="background:var(--safe)"></i>안전</span>
+  <span class="ri-only ri-head">취약구간(관측 비교)</span>
+  <span class="ri-only"><i style="background:#e5484d"></i>위험</span>
+  <span class="ri-only"><i style="background:#f08a24"></i>주의</span>
+  <span class="ri-only"><i style="background:#e8c200"></i>관심</span>
+  <span class="ri-only"><i style="background:#a7b2c1"></i>해당없음</span>
   <span class="fp-only" hidden><i class="dot" style="background:#93c5fd;border:2px dashed #1e3a8a;width:8px;height:8px;border-radius:50%"></i>늘 차가운 곳</span>
   <span class="aws-only"><i class="dot" style="background:#60a5fa"></i>기온 영하</span>
   <span class="aws-only"><i class="dot" style="background:#8796ad"></i>기온 영상</span>
@@ -555,7 +563,7 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
       <div class="route-res" id="routeRes" hidden></div>
     </section>
     <div id="destList"></div>
-    <p class="note">노면온도는 기상청 관측차량이 2023~2026년 겨울 새벽(4~8시)에 실제로 달리며 잰 노면온도입니다.</p>
+    <p class="note">노면온도는 기상청 관측차량이 2023~2026년 겨울 새벽(4~8시)에 실제로 달리며 잰 노면온도입니다.<br><b>취약구간</b>은 같은 길을 여러 번 관측해, 그때마다 주변보다 눈에 띄게 차가웠던 곳(논문 결빙지수 하위 5%·10%)을 비교한 것입니다. 위험 = 절반 넘게 하위 5%, 주의 = 절반 넘게 하위 10%, 관심 = 하위 5%가 한 번 이상.</p>
   </div>
 </aside>
 
@@ -631,6 +639,7 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
 </nav>
 
 <script src="driver-data.js"></script>
+<script src="ri-data.js"></script>
 <script src="basemap.js"></script>
 <script src="aws-stations.js"></script>
 <script src="address-places.js"></script>
@@ -883,6 +892,33 @@ const iceLayer = L.layerGroup().addTo(map);
       .addTo(iceLayer);
   });
 })();
+
+/* ---------- 취약구간 (논문 결빙지수 RI, 관측 비교) — 자료: ri-data.js (build-ri-data.cjs) ----------
+   주행마다 노면온도 편차 하위 5%·10%를 고르고 같은 곳을 지난 주행끼리 비교:
+   위험 = 지난 횟수의 절반 넘게 하위 5% · 주의 = 절반 넘게 하위 10% 안 · 관심 = 하위 5%가 있었지만 절반이 안 됨 */
+const riLayer = L.layerGroup();
+const RI = typeof RI_DATA !== 'undefined' ? RI_DATA : null;
+if(RI){
+  const RC = { 0: '#a7b2c1', 1: '#e8c200', 2: '#f08a24', 3: '#e5484d' }, RN = ['해당없음', '관심', '주의', '위험'];
+  const LVN = { 0: '보통', 2: '하위 10%', 3: '하위 5%' };
+  const popup = s => `<b style="color:${RC[s[0]]}">${RN[s[0]]}</b> · ${RI.rule[s[0]]}<br>${esc(s[2])} · 약 ${s[3] >= 1000 ? (s[3] / 1000).toFixed(1) + 'km' : s[3] + 'm'}`
+    + `<br><small>${s[4].map(v => `${v[0]} ${v[2]} — ${LVN[v[1]] || '보통'}, 최저 노면 ${v[3]}℃`).join('<br>')}</small>`
+    + `<br><small style="color:#64748b">그날 주변보다 상대적으로 차가운 정도(논문 결빙지수)를 여러 번 관측해 비교한 것입니다</small>`;
+  RI.segs.filter(s => !s[0]).forEach(s => L.polyline(s[1], { color: RC[0], weight: 3, opacity: .8, interactive: false }).addTo(riLayer));
+  [1, 2, 3].forEach(k => RI.segs.filter(s => s[0] === k).forEach(s => {
+    const c = s[1].length > 1 ? s[1] : [s[1][0], s[1][0]];
+    L.polyline(c, { color: '#ffffff', weight: k === 1 ? 9 : 12, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(riLayer);
+  }));
+  [1, 2, 3].forEach(k => RI.segs.filter(s => s[0] === k).forEach(s => {
+    const c = s[1].length > 1 ? s[1] : [s[1][0], s[1][0]];
+    L.polyline(c, { color: RC[k], weight: k === 1 ? 5 : 7, opacity: 1, lineCap: 'round', lineJoin: 'round' }).bindPopup(popup(s)).addTo(riLayer);
+  }));
+  // 결빙지도는 취약구간을 먼저 보여 준다(노면온도는 버튼으로)
+  map.removeLayer(iceLayer);
+  riLayer.addTo(map);
+  document.querySelector('.legend').classList.add('ri-on');
+  document.querySelector('.layer[data-layer=ice]').setAttribute('aria-pressed', 'false');
+} else document.querySelector('.layer[data-layer=ri]')?.remove();
 
 /* ---------- ④ 목적지 + 국도번호 (장면 2) ---------- */
 // 국도번호는 스토리보드의 '후보' — 노선 대조 후 확정할 것
@@ -1322,7 +1358,7 @@ try { const s = localStorage.getItem('roadmap-dest'); if(s && s !== 'all' && D.c
 // 주소가 비어 있으면 '준비 중'으로 안내하고, ?demo 를 붙이면 예시 자료로 화면만 확인할 수 있다.
 const awsLayer = L.layerGroup();
 const rwisLayer = L.layerGroup();
-const LAYERS = { ice: iceLayer, aws: awsLayer, rwis: rwisLayer };
+const LAYERS = { ice: iceLayer, ri: riLayer, aws: awsLayer, rwis: rwisLayer };
 
 function demoAws(){
   // 화면 확인용 가짜 값 — 실제 관측이 아님
@@ -1689,7 +1725,7 @@ async function loadAws(){
 /* ② 레이어 켜기/끄기 */
 document.querySelectorAll('.layer').forEach(b => {
   const key = b.dataset.layer;
-  const ready = key === 'ice' || key === 'rwis' && !!RWIS_URL || key !== 'rwis' && (DEMO || !!(CFG.awsUrl || CFG.fcstUrl || STATIONS.length));
+  const ready = key === 'ice' || key === 'ri' || key === 'rwis' && !!RWIS_URL || key !== 'rwis' && (DEMO || !!(CFG.awsUrl || CFG.fcstUrl || STATIONS.length));
   if(!ready) b.insertAdjacentHTML('beforeend', '<small>준비 중</small>');
   else if(key === 'aws' && !CFG.awsUrl && !CFG.fcstUrl && !DEMO) b.insertAdjacentHTML('beforeend', '<small>위치만</small>');
   b.addEventListener('click', () => {
@@ -1697,6 +1733,10 @@ document.querySelectorAll('.layer').forEach(b => {
     const on = b.getAttribute('aria-pressed') !== 'true';
     b.setAttribute('aria-pressed', String(on));
     const layer = LAYERS[key];
+    // 결빙지도에서 취약구간과 노면온도는 하나만(같은 길에 두 색이 겹치지 않게)
+    const other = { ri: 'ice', ice: 'ri' }[key];
+    if(on && other && document.body.dataset.tab !== 'route'){ const ob = document.querySelector(`.layer[data-layer=${other}]`); if(ob && ob.getAttribute('aria-pressed') === 'true'){ ob.setAttribute('aria-pressed', 'false'); map.removeLayer(LAYERS[other]); if(other === 'ri') document.querySelector('.legend').classList.remove('ri-on'); } }
+    if(key === 'ri') document.querySelector('.legend').classList.toggle('ri-on', on);
     if(on){
       layer.addTo(map);
       if(key === 'aws') document.querySelector('.legend').classList.add('aws-on');
@@ -2225,6 +2265,13 @@ function setTab(name){
     if(on) LAYERS[k].addTo(map); else map.removeLayer(LAYERS[k]);
     document.querySelector('.legend').classList.toggle(k === 'aws' ? 'aws-on' : 'rw-on', on); });
   if(name === 'route') routeLayer.addTo(map); else map.removeLayer(routeLayer);
+  // 취약구간은 결빙지도에서만. '내 경로'에서는 노면온도 선을 흐리게 깔아 둔다
+  const riOn = name !== 'route' && document.querySelector('.layer[data-layer=ri]')?.getAttribute('aria-pressed') === 'true';
+  if(riOn){ riLayer.addTo(map); map.removeLayer(iceLayer); } else map.removeLayer(riLayer);
+  if(name === 'route'){ iceLayer.addTo(map); document.querySelector('.layer[data-layer=ice]').setAttribute('aria-pressed', 'true'); }
+  if(riOn) document.querySelector('.layer[data-layer=ice]').setAttribute('aria-pressed', 'false');
+  else if(riOn || document.querySelector('.layer[data-layer=ice]')?.getAttribute('aria-pressed') !== 'true') map.removeLayer(iceLayer);
+  document.querySelector('.legend').classList.toggle('ri-on', riOn);
   if(name !== 'map') map.removeLayer(spotLayer);
   if(name === 'route'){
     if(innerWidth < 900){ sheet.classList.add('open'); $('#grab').setAttribute('aria-expanded', 'true'); $('#grabHint').textContent = '접기 ▼'; }
