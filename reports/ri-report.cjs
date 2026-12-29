@@ -325,15 +325,37 @@ const mapData = {
   zones: zones.map(z => ({ rank: z.rank, lv: z.lv, label: z.label, t: z.t, len: Math.round(z.len), n: z.secs.length,
     road: +f1(z.roadMin), lat: +z.lat.toFixed(5), lon: +z.lon.toFixed(5), rep: z.rep || 0, lines: z.secs.map(sc => ({ c: ll(sc.ix), lv: multi ? sc.riMax : z.lv })) }))
 };
+// 지도 배경: 일반지도(OSM 인터넷 지도) ↔ 백지도(내장 시군 경계·큰 도로 — 앱 index.html과 같은 방식).
+// 일반지도를 못 받으면(인터넷 끊김·미리보기 창) 저절로 백지도로 바꾼다. 경로 주변만 담아 파일을 가볍게 한다.
+const BB = (() => { const la = pts.map(p => p.lat), lo = pts.map(p => p.lon); return [Math.min(...la) - .4, Math.max(...la) + .4, Math.min(...lo) - .5, Math.max(...lo) + .5]; })();
+const inBB = (lat, lon) => lat > BB[0] && lat < BB[1] && lon > BB[2] && lon < BB[3];
+const BMS = {
+  areas: BM.areas.filter(a => a.g.some(pl => pl.some(r => r.some(([lon, lat]) => inBB(lat, lon))))),
+  roads: BM.roads.filter(([, pp]) => pp.some(([lat, lon]) => inBB(lat, lon))),
+  labels: BM.labels.filter(([, lat, lon]) => inBB(lat, lon))
+};
+const baseJs = `const BMS=${JSON.stringify(BMS)};
+m.createPane('base').style.zIndex=150;m.createPane('baseLabel').style.zIndex=450;
+const vec=L.layerGroup();
+L.geoJSON(BMS.areas.map(a=>({type:'Feature',properties:{h:a.h},geometry:{type:'MultiPolygon',coordinates:a.g}})),{pane:'base',interactive:false,style:f=>({color:f.properties.h?'#b9c7d8':'#d3dce7',weight:1,fillColor:f.properties.h?'#ffffff':'#f1f4f8',fillOpacity:1})}).addTo(vec);
+BMS.roads.forEach(([mj,pp])=>L.polyline(pp,{pane:'base',interactive:false,color:mj?'#cdbfa6':'#d5dde7',weight:mj?2:1.2,opacity:.9}).addTo(vec));
+BMS.labels.forEach(([n,la,lo])=>L.marker([la,lo],{pane:'baseLabel',interactive:false,keyboard:false,icon:L.divIcon({className:'',iconSize:[0,0],html:'<div class="bl">'+n.replace(/(군|시)$/,'')+'</div>'})}).addTo(vec));
+const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap contributors'});
+let mode='',terr=0;
+function setBase(k){mode=k;if(k==='vec'){m.removeLayer(osm);vec.addTo(m);}else{m.removeLayer(vec);osm.addTo(m);}document.querySelectorAll('.bsw button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===k)));}
+osm.on('tileerror',()=>{if(++terr>=4&&mode==='osm'){terr=0;setBase('vec');}});
+const Sw=L.Control.extend({options:{position:'topright'},onAdd(){const d=L.DomUtil.create('div','leaflet-bar bsw');[['osm','일반지도'],['vec','백지도']].forEach(([k,t])=>{const b=L.DomUtil.create('button','',d);b.type='button';b.dataset.k=k;b.textContent=t;L.DomEvent.on(b,'click',e=>{L.DomEvent.stop(e);setBase(k);});});L.DomEvent.disableClickPropagation(d);return d;}});
+new Sw().addTo(m);setBase('osm');`;
+const baseCss = `.bsw{display:flex;flex-direction:column;background:#fff}.bsw button{border:0;background:#fff;padding:6px 9px;font:600 12px sans-serif;cursor:pointer;border-bottom:1px solid #ddd}.bsw button:last-child{border-bottom:0}.bsw button[aria-pressed=true]{background:#1f3b63;color:#fff}.bl{transform:translate(-50%,-50%);white-space:nowrap;font:600 11px sans-serif;color:#6b7a8c;text-shadow:0 0 3px #fff,0 0 3px #fff}`;
 const lf = fs.readFileSync(path.join(ROOT, 'lib/leaflet/leaflet.js'), 'utf8'), lcss = fs.readFileSync(path.join(ROOT, 'lib/leaflet/leaflet.css'), 'utf8');
 const mapHtml = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>도로살얼음 취약 4단계 지도 — ${summary.day}</title>
-<style>${lcss}html,body,#m{height:100%;margin:0;font-family:'Noto Sans KR','Malgun Gothic',sans-serif}.box{position:absolute;z-index:999;top:10px;left:50px;background:#fff;padding:8px 12px;border-radius:8px;box-shadow:0 1px 6px #0003;font-size:13px}.box{max-width:300px}.box small{color:#666;display:block;margin-top:4px;line-height:1.4}.lv{display:flex;gap:10px;margin-top:6px}.lv label{cursor:pointer;white-space:nowrap}.box i{display:inline-block;width:18px;height:6px;border-radius:3px;margin:0 4px 0 2px;vertical-align:middle}.n{background:#fff;border:2px solid #222;border-radius:50%;font:700 12px sans-serif;text-align:center;line-height:18px}</style></head><body>
+<style>${lcss}${baseCss}html,body,#m{height:100%;margin:0;font-family:'Noto Sans KR','Malgun Gothic',sans-serif}.box{position:absolute;z-index:999;top:10px;left:50px;background:#fff;padding:8px 12px;border-radius:8px;box-shadow:0 1px 6px #0003;font-size:13px}.box{max-width:300px}.box small{color:#666;display:block;margin-top:4px;line-height:1.4}.lv{display:flex;gap:10px;margin-top:6px}.lv label{cursor:pointer;white-space:nowrap}.box i{display:inline-block;width:18px;height:6px;border-radius:3px;margin:0 4px 0 2px;vertical-align:middle}.n{background:#fff;border:2px solid #222;border-radius:50%;font:700 12px sans-serif;text-align:center;line-height:18px}</style></head><body>
 <div id="m"></div><div class="box"><b>${summary.day} 도로살얼음 취약구간</b>
 <div class="lv">${[3, 2, 1].map(k => `<label><input type="checkbox" data-lv="${k}" checked><i style="background:${C[k]}"></i>${NAME[k]} ${zones.filter(z => z.lv === k).length}곳</label>`).join('')}</div>
 <small>${multi ? `${days.map(mmdd).join('·')} 합침 — 위험·주의는 두 날 중 하루라도, 관심은 ${mmdd(interestDay)}만 · 이어진 구간은 가장 높은 단계` : ZONE_GAP_KM + 'km 안에 이어진 구간은 한 곳으로 묶고 가장 높은 단계로 표시'} · 숫자 = 위험 순위 상위 10곳 · 선을 누르면 자세히</small></div>
 <script>${lf}</script><script>
 const D=${JSON.stringify(mapData)},C=${JSON.stringify(C)},N=${JSON.stringify(NAME)};
-const m=L.map('m');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap contributors'}).addTo(m);
+const m=L.map('m');${baseJs}
 const all=[];D.route.forEach(r=>{all.push(...r);L.polyline(r,{color:'#7a7a7a',weight:3,opacity:.7,interactive:false}).addTo(m)});
 const groups={1:L.layerGroup().addTo(m),2:L.layerGroup().addTo(m),3:L.layerGroup().addTo(m)};
 [1,2,3].forEach(lv=>D.zones.filter(z=>z.lv===lv).forEach(z=>{
@@ -402,7 +424,7 @@ if(multi){
     + `<tr><td><span class="b" style="background:${C[0]}">${NAME[0]}</span></td><td class="l">${DESC[0]}</td><td>${f1(pts.length * P.stepM / 1000 - kmOf(1) - kmOf(2) - kmOf(3))}km</td><td>—</td></tr>`;
   const rowsHtml = list.map(r => `<tr><td>${r.rank}</td><td><span class="b r${r.k}">${NAME[r.k]}</span></td><td class="l">${esc(r.label)}</td><td>${Math.round(r.len)}m</td><td>${r.tA}</td><td>${r.rA == null ? '—' : f1(r.rA)}</td><td>${r.tB}</td><td>${r.rB == null ? '—' : f1(r.rB)}</td><td>${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}</td></tr>`).join('');
   dangerHtml = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>이틀 비교 취약구간 — ${summary.day}</title>
-<style>${lcss}${css}
+<style>${lcss}${baseCss}${css}
 #lm{height:560px;border-radius:8px}.leg span{white-space:nowrap}.leg i{height:6px}.n{background:#fff;border:2px solid #222;border-radius:50%;font:700 12px sans-serif;text-align:center;line-height:18px}
 .print{display:none}@media print{#lm{display:none}.print{display:block}}</style></head><body><div class="wrap">
 <h1>이틀 비교 도로살얼음 취약구간 — ${days.map(mmdd).join(' · ')}</h1>
@@ -428,7 +450,7 @@ if(multi){
 </div>
 <script>${lf}</script><script>
 const D=${JSON.stringify(LD)},C=${JSON.stringify(C)},N=${JSON.stringify(NAME)},DS=${JSON.stringify(DESC)},A='${mmdd(dA.day)}',B='${mmdd(dB.day)}';
-const m=L.map('lm');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap contributors'}).addTo(m);
+const m=L.map('lm');${baseJs}
 const all=[];D.route.forEach(r=>{all.push(...r);L.polyline(r,{color:'#8a8a8a',weight:3,opacity:.6,interactive:false}).addTo(m)});
 [1,2,3].forEach(k=>D.runs[k].forEach(r=>L.polyline(r.c,{color:C[k],weight:k===3?10:k===2?8:6,opacity:.95}).addTo(m).bindPopup('<b>'+N[k]+'</b> · '+DS[k]+'<br>'+r.label+' · '+r.len+'m<br>'+A+' '+r.tA+' / '+B+' '+r.tB)));
 D.top.forEach(t=>L.marker([t.lat,t.lon],{icon:L.divIcon({className:'n',html:t.rank,iconSize:[22,22]})}).addTo(m).bindPopup('<b>'+t.rank+'위 · '+N[t.k]+'</b><br>'+t.label+'<br>'+t.len+'m'));
