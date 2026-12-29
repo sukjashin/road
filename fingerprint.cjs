@@ -184,4 +184,4 @@ async function buildFingerprint(root, { parseRows, isBreak, km, labelOf }){
   };
 }
 
-module.exports = { buildFingerprint, P };
+module.exports = { buildFingerprint, P, toSpace, driveIndex, background };
