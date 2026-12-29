@@ -85,7 +85,12 @@ const secs = sections.map(s => {
 
 const f1 = v => v.toFixed(1), f2 = v => v.toFixed(2);
 const n1 = idx.RI.filter(v => v === 1).length, n2 = idx.RI.filter(v => v === 2).length;
-const nLv = [0, 1, 2, 3].map(k => LV.filter(v => v === k).length);
+// 연달아 있는 구간은 그 안의 가장 높은 단계로 통일한다(관측자 요청):
+//   위험+주의 → 위험, 주의+관심 → 주의, 위험+주의+관심 → 위험, 관심만 → 관심
+const SL = new Array(pts.length).fill(0);
+secs.forEach(sc => sc.ix.forEach(i => { SL[i] = sc.riMax; }));   // 표에 실린 구간(100m 이상)만 — 지도·표 숫자가 같게
+const nLv = [0, 1, 2, 3].map(k => SL.filter(v => v === k).length);
+const nPt = [0, 1, 2, 3].map(k => LV.filter(v => v === k).length);
 const total = pts.length ? pts[pts.length - 1].x : 0;
 const lenSum = secs.reduce((a, s) => a + s.len, 0);
 const roadAll = pts.map(p => p.road);
@@ -96,7 +101,7 @@ const summary = {
   roadMin: Math.min(...roadAll), roadMax: Math.max(...roadAll), spread: idx.spread
 };
 console.log(`${summary.day} ${summary.t0}~${summary.t1} | 원자료 ${rows.length}행(낮 ${dayRows.length}행 제외) → 50m 점 ${pts.length}개, ${f1(total)}km`);
-console.log(`위험 ${nLv[3]}·주의 ${nLv[2]}·관심 ${nLv[1]}·해당없음 ${nLv[0]}점 → 관심 이상 구간 ${secs.length}곳 (합 ${f1(lenSum / 1000)}km)`);
+console.log(`점 단계 위험 ${nPt[3]}·주의 ${nPt[2]}·관심 ${nPt[1]} / 구간 통일 후 위험 ${nLv[3]}·주의 ${nLv[2]}·관심 ${nLv[1]}·해당없음 ${nLv[0]}점 → 관심 이상 구간 ${secs.length}곳 (합 ${f1(lenSum / 1000)}km)`);
 secs.slice(0, 15).forEach(s => console.log(`${s.rank}. ${NAME[s.riMax]} ${s.label} ${s.t0}~${s.t1} ${Math.round(s.len)}m DTmin ${f2(s.dtMin)} 노면 ${f1(s.roadMin)}℃`));
 
 /* ---------- 표(CSV, 엑셀에서 바로 열리게 BOM) ---------- */
@@ -128,7 +133,7 @@ function svgMap(W, H){
     const ring = a.g[0][0]; const cx = ring.reduce((t, p) => t + p[0], 0) / ring.length, cy = ring.reduce((t, p) => t + p[1], 0) / ring.length;
     if(cx > x0 && cx < x1 && cy > y0 && cy < y1) g += `<text x="${X(cx)}" y="${Y(cy)}" font-size="11" fill="#9a9a94" text-anchor="middle">${esc(a.n)}</text>`;
   });
-  // 주행선: 전체는 회색(해당없음), 그 위에 점마다 단계 색 — 관심 → 주의 → 위험 순으로 위에 겹친다
+  // 주행선: 전체는 회색(해당없음), 그 위에 구간마다 통일한 단계 색
   const poly = (ix, col, w) => `<polyline points="${ix.map(i => `${X(pts[i].lon)},${Y(pts[i].lat)}`).join(' ')}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
   let run = [];
   pts.forEach((p, i) => { if(i && pts[i - 1].seg !== p.seg){ if(run.length > 1) g += poly(run, C[0], 2.5); run = []; } run.push(i); });
@@ -137,7 +142,7 @@ function svgMap(W, H){
     let ix = [];
     const out = () => { if(ix.length) g += poly(ix.length > 1 ? ix : [ix[0], ix[0]], C[r], r === 1 ? 4.5 : 5.5); ix = []; };
     pts.forEach((p, i) => {
-      if(LV[i] >= r){ if(ix.length && pts[ix[ix.length - 1]].seg !== p.seg) out(); ix.push(i); }
+      if(SL[i] === r){ if(ix.length && pts[ix[ix.length - 1]].seg !== p.seg) out(); ix.push(i); }
       else out();
     });
     out();
@@ -166,7 +171,7 @@ function svgProfile(W, H){
   g += `<text x="${W - R}" y="${T}" font-size="11" text-anchor="end" fill="#3a6fb0">— 노면온도</text><text x="${W - R - 74}" y="${T}" font-size="11" text-anchor="end" fill="#222">— 배경(저역통과)</text>`;
   const y2 = H1 + 18, bh = H2 - B;
   g += `<text x="${L - 6}" y="${y2 + bh / 2 + 4}" font-size="10" text-anchor="end" fill="#666">단계</text>`;
-  [1, 2, 3].forEach(r => pts.forEach((p, i) => { if(LV[i] === r) g += `<rect x="${xs(p.x).toFixed(1)}" y="${(y2 + bh * (1 - r / 3)).toFixed(1)}" width="${Math.max(1.2, (W - L - R) * .05 / total).toFixed(1)}" height="${(bh * r / 3).toFixed(1)}" fill="${C[r]}"/>`; }));
+  [1, 2, 3].forEach(r => pts.forEach((p, i) => { if(SL[i] === r) g += `<rect x="${xs(p.x).toFixed(1)}" y="${(y2 + bh * (1 - r / 3)).toFixed(1)}" width="${Math.max(1.2, (W - L - R) * .05 / total).toFixed(1)}" height="${(bh * r / 3).toFixed(1)}" fill="${C[r]}"/>`; }));
   g += `<line x1="${L}" x2="${W - R}" y1="${y2 + bh}" y2="${y2 + bh}" stroke="#c2c2c2"/>`;
   for(let v = 0; v <= total; v += 20) g += `<text x="${xs(v)}" y="${H - 6}" font-size="10" text-anchor="middle" fill="#666">${v}km</text>`;
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" xmlns="http://www.w3.org/2000/svg">${g}</svg>`;
@@ -189,7 +194,7 @@ ul{margin:4px 0;padding-left:18px}.note{background:#fff8ec;border-left:4px solid
 .pb{page-break-before:always}`;
 
 const legend = `<div class="leg">${[3, 2, 1, 0].map(k => `<span><i style="background:${C[k]}"></i>${NAME[k]}</span>`).join('')}<span>①… 구간 순위(상위 10곳)</span></div>`;
-const LVDESC = { 3: 'DT 또는 ΔDT 하위 5% (논문 RI 2)', 2: '하위 5~10% (논문 RI 1)', 1: '하위 10~20%', 0: '그 밖 (하위 20% 밖)' };
+const LVDESC = { 3: '하위 5%(논문 RI 2) 지점이 들어 있는 구간 — 위험+주의(+관심)', 2: '하위 5~10%(논문 RI 1) 지점이 가장 높은 구간 — 주의+관심', 1: '하위 10~20% 지점만 있는 구간', 0: '그 밖' };
 const lvRows = [3, 2, 1, 0].map(k => `<tr><td><span class="b r${k}"${k ? '' : ' style="background:#9a9a9a"'}>${NAME[k]}</span></td><td class="l">${LVDESC[k]}</td><td>${f1(nLv[k] * P.stepM / 1000)}km</td><td>${(nLv[k] / pts.length * 100).toFixed(1)}%</td><td>${k ? secs.filter(s => s.riMax === k).length + '곳' : '—'}</td></tr>`).join('');
 const report = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>도로살얼음 취약구간 4단계 — ${summary.day}</title><style>${css}</style></head><body><div class="wrap">
 <h1>도로살얼음 취약구간 산정 결과 — ${summary.day}</h1>
@@ -199,7 +204,7 @@ const report = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><titl
 <div><b style="color:${C[3]}">${secs.filter(s => s.riMax === 3).length}곳</b><span>위험 구간</span></div>
 <div><b style="color:#c4621f">${secs.filter(s => s.riMax === 2).length}곳</b><span>주의 구간 · 관심 ${secs.filter(s => s.riMax === 1).length}곳</span></div>
 <div><b>${f1(summary.roadMin)}~${f1(summary.roadMax)}℃</b><span>노면온도 범위</span></div></div>
-<h2>1. 단계별 요약</h2>
+<h2>1. 단계별 요약 <small style="font-weight:400;color:#666;font-size:11.5px">(연달아 있는 구간은 가장 높은 단계로 합침)</small></h2>
 <table class="lvt"><thead><tr><th>단계</th><th>기준</th><th>거리</th><th>비율</th><th>구간 수</th></tr></thead><tbody>${lvRows}</tbody></table>
 <h2>2. 취약구간 지도</h2>${legend}${svgMap(860, 400)}
 <h2>3. 거리에 따른 노면온도와 단계</h2>${svgProfile(860, 190)}
@@ -212,6 +217,7 @@ const report = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><titl
 <li><b>노면온도 편차</b> DT = (노면온도 − 배경) ÷ 구간 표준편차 (하한 ${P.minSd}℃), <b>편차 변화량</b> ΔDT = DT(x) − DT(x−50m).</li>
 <li><b>결빙지수(논문)</b>: DT·ΔDT가 이날 주행의 하위 10%면 RI 1, 하위 5%면 RI 2. RI = max(RI1, RI2).</li>
 <li><b>4단계</b>: 위험 = RI 2(하위 5%), 주의 = RI 1(하위 5~10%), 관심 = 하위 10~20%(논문 기준에 한 단계를 더한 것), 해당없음 = 그 밖. DT와 ΔDT 중 더 높은 단계를 씁니다.</li>
+<li><b>연달아 있는 단계 합치기</b>: 붙어 있는 구간은 가장 높은 단계로 통일합니다 — 위험+주의 → <b>위험</b>, 주의+관심 → <b>주의</b>, 위험+주의+관심 → <b>위험</b>, 관심만 → 관심. 지도·그래프·표 모두 이 단계로 표시합니다.</li>
 <li><b>취약구간</b>: 관심 이상인 점을 150m 이내 틈까지 한 구간으로 묶고, 100m 미만은 뺐습니다. 구간 단계는 그 안의 가장 높은 단계이며, 순위는 단계 → 위험 점 수 → 최저 DT 순입니다.</li></ul>
 <h2>6. 읽을 때 주의</h2><div class="note"><ul>
 <li>단계는 <b>그날 주변보다 상대적으로 차가운 곳</b>입니다. 이날 노면온도는 ${f1(summary.roadMin)}~${f1(summary.roadMax)}℃였고, 취약구간 중 최저 노면온도가 1℃ 이하인 곳은 ${secs.filter(s => s.roadMin <= 1).length}곳입니다. 단계가 높아도 실제 결빙 여부는 노면온도와 함께 봐야 하며, 추워지는 날 먼저 얼 가능성이 큰 곳으로 봅니다.</li>
@@ -224,7 +230,7 @@ fs.writeFileSync(path.join(OUT, '결빙지수_보고서.html'), report);
 const lines = [];
 let curL = null;
 pts.forEach((p, i) => {
-  const ri = LV[i], brk = i && pts[i - 1].seg !== p.seg;
+  const ri = SL[i], brk = i && pts[i - 1].seg !== p.seg;
   if(!curL || curL.ri !== ri || brk){ const prev = curL && !brk ? curL.c[curL.c.length - 1] : null; curL = { ri, c: prev ? [prev] : [], t: p.time }; lines.push(curL); }
   curL.c.push([+p.lat.toFixed(5), +p.lon.toFixed(5)]);
 });
