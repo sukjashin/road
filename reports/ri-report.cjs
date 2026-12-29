@@ -86,7 +86,7 @@ else {
   const near = others.map(d => nearIndex(d.pts));
   const baseNear = nearIndex(baseD.pts);
   pts = baseD.pts.map(p => ({ ...p, seg: `${baseD.day}|${p.seg}` }));
-  pts.forEach(p => others.forEach((d, k) => { const q = near[k](p); if(q){ p.lvs[d.day] = q.lv; p.dt = Math.min(p.dt, q.dt); p.roadMin = Math.min(p.roadMin, q.road); } }));
+  pts.forEach(p => others.forEach((d, k) => { const q = near[k](p); if(q){ p.lvs[d.day] = q.lv; p.match = { ...(p.match || {}), [d.day]: q }; p.dt = Math.min(p.dt, q.dt); p.roadMin = Math.min(p.roadMin, q.road); } }));
   let off = baseD.pts[baseD.pts.length - 1].x + 2, extraSeg = null;
   others.forEach(d => {
     // 거리축은 덧붙인 부분만 이어서 다시 잰다(토막 사이는 0.5km 띄움)
@@ -346,6 +346,97 @@ m.fitBounds(all,{padding:[20,20]});
 </script></body></html>`;
 fs.writeFileSync(path.join(OUT, '결빙지수_지도.html'), mapHtml);
 
+/* ---------- 여러 날: 날짜별 위험구간(하위 5%)을 각각 그리고 한 파일로 합치기 ---------- */
+let dangerHtml = null;
+if(multi){
+  const [dA, dB] = [D.find(d => d.day !== interestDay), D.find(d => d.day === interestDay)];   // dA = 먼저 날, dB = 기준일
+  const KC = { a: '#2a78d6', b: '#8a4fd6', both: '#dc3c3d' };
+  const KN = { a: `${mmdd(dA.day)}에만 위험`, b: `${mmdd(dB.day)}에만 위험`, both: '두 날 모두 위험' };
+  // 점마다 분류(기준일 경로 위 + 먼저 날에만 지나간 곳)
+  pts.forEach(p => {
+    const a = p.only ? p.lv === 3 : (p.lvs[dA.day] === 3), b = !p.only && p.lvs[dB.day] === 3;
+    p.dk = a && b ? 'both' : a ? 'a' : b ? 'b' : null;
+  });
+  // 같은 분류가 150m 안에 이어지면 한 구간
+  const runs = { a: [], b: [], both: [] };
+  ['a', 'b', 'both'].forEach(k => {
+    let cur = null;
+    pts.forEach((p, i) => {
+      if(p.dk !== k) return;
+      if(cur && pts[cur[cur.length - 1]].seg === p.seg && p.x - pts[cur[cur.length - 1]].x <= 0.15) cur.push(i);
+      else { cur = [i]; runs[k].push(cur); }
+    });
+  });
+  const runLen = ix => (pts[ix[ix.length - 1]].x - pts[ix[0]].x) * 1000 + P.stepM;
+  const kmOf = k => pts.filter(p => p.dk === k).length * P.stepM / 1000;   // 50m 점 수로 잰 길이(날짜별 합과 맞게)
+  const dayKm = d => d.pts.filter(q => q.lv === 3).length * P.stepM / 1000;
+  const both = runs.both.map(ix => {
+    const mid = pts[ix[Math.floor(ix.length / 2)]];
+    const qa = ix.map(i => pts[i].match && pts[i].match[dA.day]).filter(Boolean);
+    return { ix, len: runLen(ix), label: labelOf(mid.lat, mid.lon), lat: mid.lat, lon: mid.lon,
+      tB: `${pts[ix[0]].time}~${pts[ix[ix.length - 1]].time}`, tA: qa.length ? `${qa[0].time}~${qa[qa.length - 1].time}` : '',
+      rB: Math.min(...ix.map(i => pts[i].road)), rA: qa.length ? Math.min(...qa.map(q => q.road)) : null,
+      dt: Math.min(...ix.map(i => pts[i].dt)) };
+  }).sort((x, y) => y.len - x.len || x.dt - y.dt).map((r, k) => ({ ...r, rank: k + 1 }));
+  console.log(`위험구간 합침: ${mmdd(dA.day)} ${f1(dayKm(dA))}km, ${mmdd(dB.day)} ${f1(dayKm(dB))}km → 두 날 모두 ${f1(kmOf('both'))}km(${both.length}곳), ${KN.a} ${f1(kmOf('a'))}km, ${KN.b} ${f1(kmOf('b'))}km`);
+
+  // 정적 지도(SVG, 인쇄·PDF용)
+  const la = pts.map(p => p.lat), lo = pts.map(p => p.lon);
+  const svgDanger = (W, H) => {
+    let y0 = Math.min(...la), y1 = Math.max(...la), x0 = Math.min(...lo), x1 = Math.max(...lo);
+    const py = (y1 - y0) * .06 + .02, px = (x1 - x0) * .25 + .02; y0 -= py; y1 += py; x0 -= px; x1 += px;
+    const k = Math.cos((y0 + y1) / 2 * Math.PI / 180), sc = Math.min(W / ((x1 - x0) * k), H / (y1 - y0));
+    const ox = (W - (x1 - x0) * k * sc) / 2, oy = (H - (y1 - y0) * sc) / 2;
+    const X = v => (ox + (v - x0) * k * sc).toFixed(1), Y = v => (oy + (y1 - v) * sc).toFixed(1);
+    let g = '';
+    BM.areas.forEach(a => { g += `<path d="${a.g.map(pl => pl.map(r => 'M' + r.map(([u, v]) => `${X(u)},${Y(v)}`).join('L') + 'Z').join('')).join('')}" fill="#f4f4f1" stroke="#d6d6d0" stroke-width=".8"/>`; });
+    BM.areas.forEach(a => { const r = a.g[0][0], cx = r.reduce((t, q) => t + q[0], 0) / r.length, cy = r.reduce((t, q) => t + q[1], 0) / r.length; if(cx > x0 && cx < x1 && cy > y0 && cy < y1) g += `<text x="${X(cx)}" y="${Y(cy)}" font-size="11" fill="#9a9a94" text-anchor="middle">${esc(a.n)}</text>`; });
+    const pl = (ix, col, w) => `<polyline points="${(ix.length > 1 ? ix : [ix[0], ix[0]]).map(i => `${X(pts[i].lon)},${Y(pts[i].lat)}`).join(' ')}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    let run = []; pts.forEach((p, i) => { if(i && pts[i - 1].seg !== p.seg){ if(run.length > 1) g += pl(run, '#b5b5b5', 2.2); run = []; } run.push(i); }); if(run.length > 1) g += pl(run, '#b5b5b5', 2.2);
+    ['a', 'b', 'both'].forEach(k2 => runs[k2].forEach(ix => { g += pl(ix, KC[k2], k2 === 'both' ? 7 : 5); }));
+    both.slice(0, 10).forEach(r => { g += `<circle cx="${X(r.lon)}" cy="${Y(r.lat)}" r="9" fill="#fff" stroke="#222" stroke-width="1.5"/><text x="${X(r.lon)}" y="${(+Y(r.lat) + 4).toFixed(1)}" font-size="11" font-weight="700" text-anchor="middle">${r.rank}</text>`; });
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" xmlns="http://www.w3.org/2000/svg" style="background:#eaf1f6;border-radius:8px">${g}</svg>`;
+  };
+  // 화면용 지도 자료
+  const LD = { route: mapData.route, runs: Object.fromEntries(['a', 'b', 'both'].map(k2 => [k2, runs[k2].map(ix => ({ c: ll(ix), len: Math.round(runLen(ix)), t: `${pts[ix[0]].dd}${pts[ix[0]].time}`, label: labelOf(pts[ix[0]].lat, pts[ix[0]].lon) }))])),
+    top: both.slice(0, 10).map(r => ({ rank: r.rank, lat: r.lat, lon: r.lon, label: r.label, len: Math.round(r.len) })) };
+  const leg = ['both', 'b', 'a'].map(k2 => `<span><i style="background:${KC[k2]}"></i>${KN[k2]} ${f1(kmOf(k2))}km</span>`).join('') + `<span><i style="background:#b5b5b5"></i>그 밖 관측 경로</span>`;
+  const rowsHtml = both.map(r => `<tr><td>${r.rank}</td><td class="l">${esc(r.label)}</td><td>${Math.round(r.len)}m</td><td>${r.tA}</td><td>${r.rA == null ? '—' : f1(r.rA)}</td><td>${r.tB}</td><td>${f1(r.rB)}</td><td>${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}</td></tr>`).join('');
+  dangerHtml = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>위험구간 합침 — ${summary.day}</title>
+<style>${lcss}${css}
+#lm{height:560px;border-radius:8px}.leg span{white-space:nowrap}.leg i{height:6px}.n{background:#fff;border:2px solid #222;border-radius:50%;font:700 12px sans-serif;text-align:center;line-height:18px}
+.print{display:none}@media print{#lm{display:none}.print{display:block}}</style></head><body><div class="wrap">
+<h1>위험구간 합침 — ${days.map(mmdd).join(' · ')}</h1>
+<div class="sub">광주지방기상청 관측과 · 결빙지수(RI) 방법(박문수 외, 2021) · 위험 기준 = 그날 주행에서 노면온도 편차(DT) 또는 편차 변화량(ΔDT)이 하위 5%(논문 RI 2)</div>
+<div class="kpi">
+<div><b style="color:${KC.a}">${f1(dayKm(dA))}km</b><span>${fmtDay(dA.day)} 위험 (${dA.t0}~${dA.t1})</span></div>
+<div><b style="color:${KC.b}">${f1(dayKm(dB))}km</b><span>${fmtDay(dB.day)} 위험 (${dB.t0}~${dB.t1})</span></div>
+<div><b style="color:${KC.both}">${f1(kmOf('both'))}km</b><span>두 날 모두 위험 · ${both.length}곳</span></div>
+<div><b>${f1(kmOf('a') + kmOf('b') + kmOf('both'))}km</b><span>합친 위험구간 전체</span></div></div>
+<h2>1. 날짜별 위험구간을 합친 지도</h2><div class="leg">${leg}<span>①… 두 날 모두 위험 — 긴 순 10곳</span></div>
+<div id="lm"></div><div class="print">${svgDanger(860, 560)}</div>
+<h2 class="pb">2. 두 날 모두 위험한 곳 (긴 순, ${both.length}곳)</h2>
+<table><thead><tr><th>순위</th><th>위치</th><th>길이</th><th>${mmdd(dA.day)} 시각</th><th>${mmdd(dA.day)} 최저 노면(℃)</th><th>${mmdd(dB.day)} 시각</th><th>${mmdd(dB.day)} 최저 노면(℃)</th><th>위도, 경도</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+<h2>3. 만든 방법</h2><ul>
+<li>날마다 그날 주행 안에서 따로 위험(하위 5%) 지점을 고른 뒤, 같은 곳(${MATCH_KM * 1000}m 안)끼리 겹쳐 보았습니다.</li>
+<li>색: <b style="color:${KC.both}">빨강</b> = 두 날 모두 위험, <b style="color:${KC.b}">보라</b> = ${mmdd(dB.day)}에만 위험, <b style="color:${KC.a}">파랑</b> = ${mmdd(dA.day)}에만 위험(${mmdd(dA.day)}에만 지나간 길 포함). 150m 안에 이어진 같은 색은 한 구간으로 봅니다.</li>
+<li>두 날 모두 위험한 곳은 날씨가 달라도 <b>되풀이해서 주변보다 차가운 곳</b>이라, 살얼음 취약구간으로 가장 믿을 만합니다.</li>
+<li>근거: 박문수 외(2021), 「도로기상차량으로 관측한 노면온도자료를 이용한 도로살얼음 취약 구간 산정」, 『대기』 31(5), 525–537.</li></ul>
+</div>
+<script>${lf}</script><script>
+const D=${JSON.stringify(LD)},C=${JSON.stringify(KC)},N=${JSON.stringify(KN)};
+const m=L.map('lm');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap contributors'}).addTo(m);
+const all=[];D.route.forEach(r=>{all.push(...r);L.polyline(r,{color:'#8a8a8a',weight:3,opacity:.6,interactive:false}).addTo(m)});
+['a','b','both'].forEach(k=>D.runs[k].forEach(r=>L.polyline(r.c,{color:C[k],weight:k==='both'?9:6,opacity:.95}).addTo(m).bindPopup('<b>'+N[k]+'</b><br>'+r.label+'<br>'+r.t+' · '+r.len+'m')));
+D.top.forEach(t=>L.marker([t.lat,t.lon],{icon:L.divIcon({className:'n',html:t.rank,iconSize:[22,22]})}).addTo(m).bindPopup('<b>'+t.rank+'위 · 두 날 모두 위험</b><br>'+t.label+'<br>'+t.len+'m'));
+m.fitBounds(all,{padding:[20,20]});
+</script></body></html>`;
+  fs.writeFileSync(path.join(OUT, '위험구간_합침.html'), dangerHtml);
+  const csvD = [['순위', '위치', '길이(m)', `${mmdd(dA.day)} 시각`, `${mmdd(dA.day)} 최저 노면온도(℃)`, `${mmdd(dB.day)} 시각`, `${mmdd(dB.day)} 최저 노면온도(℃)`, '위도', '경도'],
+    ...both.map(r => [r.rank, r.label, Math.round(r.len), r.tA, r.rA == null ? '' : f1(r.rA), r.tB, f1(r.rB), r.lat.toFixed(5), r.lon.toFixed(5)])].map(r => r.join(',')).join('\r\n');
+  fs.writeFileSync(path.join(OUT, '위험구간_합침.csv'), '\ufeff' + csvD);
+}
+
 /* ---------- PDF ---------- */
 (async () => {
   const { chromium } = require('playwright');
@@ -353,6 +444,10 @@ fs.writeFileSync(path.join(OUT, '결빙지수_지도.html'), mapHtml);
   const pg = await b.newPage();
   await pg.goto('file://' + path.join(OUT, '결빙지수_보고서.html'));
   await pg.pdf({ path: path.join(OUT, '결빙지수_보고서.pdf'), format: 'A4', printBackground: true, margin: { top: '12mm', bottom: '12mm', left: '10mm', right: '10mm' } });
+  if(dangerHtml){
+    await pg.goto('file://' + path.join(OUT, '위험구간_합침.html'));
+    await pg.pdf({ path: path.join(OUT, '위험구간_합침.pdf'), format: 'A4', printBackground: true, margin: { top: '12mm', bottom: '12mm', left: '10mm', right: '10mm' } });
+  }
   await b.close();
   console.log('완료:', OUT);
 })();
