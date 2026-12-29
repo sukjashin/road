@@ -374,7 +374,7 @@ fs.writeFileSync(path.join(OUT, '결빙지수_지도.html'), mapHtml);
 //   관심 = 이틀 중 하루만 하위 5%  (하루만 지나간 길의 하위 5%도 여기)
 //   해당없음 = 그 밖
 let dangerHtml = null;
-const CLUSTER_KM = Number(process.env.CLUSTER || 0.5);
+const CLUSTER_KM = Number(process.env.CLUSTER || 1);
 if(multi){
   const [dA, dB] = [D.find(d => d.day !== interestDay), D.find(d => d.day === interestDay)];   // dA = 먼저 날, dB = 기준일
   pts.forEach(p => {
