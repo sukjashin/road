@@ -226,7 +226,6 @@ body[data-tab=route] .route-box{margin-top:0}
 .addr-list li.msg{display:block;color:var(--muted);font-size:13px}
 .addr-list li.nav{display:block;background:#f6f9fd}
 .addr-list li.nav p{margin:0 0 6px;font-size:13px;color:var(--sub);word-break:keep-all}
-.addr-list li.nav .nav-btns{margin:0}
 .ice-ov{margin:6px 0 8px;padding:10px 10px 6px;border-radius:12px;background:#fff6f6;border:1px solid #f6c4c5}
 .ice-ov.ok{background:#effcf8;border-color:#b6eadc}
 .ice-ov h4{margin:0 0 6px;font-size:14px;font-weight:800;color:var(--ink)}
@@ -263,17 +262,6 @@ body[data-tab=route] .route-box{margin-top:0}
 .route-pin{transform:translate(-50%,-50%);display:inline-block;padding:4px 10px;border-radius:999px;color:#fff;font-size:13px;font-weight:800;white-space:nowrap;box-shadow:0 2px 8px rgba(19,36,63,.35);border:2px solid #fff;pointer-events:none}
 .route-pin.from{background:#2563eb}
 .route-pin.to{background:#e5484d}
-.nav-box{display:flex;flex-direction:column;gap:8px}
-.nav-box h3{margin:0;font-size:15px;font-weight:800}
-.nav-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.nav-btns a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;padding:6px;border-radius:14px;text-decoration:none;font-size:14px;font-weight:800;text-align:center}
-.nav-btns a small{font-size:11px;font-weight:600;opacity:.85}
-.nav-tmap{background:#e8f0ff;color:#1d4ed8;border:1px solid #c7d7fb}
-.nav-kakao{background:#fff6cc;color:#3b2e00;border:1px solid #f2df7c}
-.nav-naver{background:#e6f8ec;color:#0b7a34;border:1px solid #b8e8c8}
-.nav-note{font-size:11.5px;color:var(--muted)}
-#homeView .nav-box h3{color:#fff}
-#homeView .nav-note{color:rgba(255,255,255,.85)}
 .route-links a{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);color:var(--ice);text-decoration:none;font-size:13px;font-weight:700}
 
 .toast{position:fixed;z-index:1200;left:50%;top:calc(var(--top) + env(safe-area-inset-top) + 64px);transform:translateX(-50%);max-width:calc(100vw - 32px);
@@ -600,7 +588,6 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
     </a>
     <div class="home-band" id="homeRwis" hidden></div>
     <button type="button" class="home-band" id="homeHot" hidden style="text-align:left;font:inherit;cursor:pointer"></button>
-    <div class="nav-box"><h3 id="homeNavTitle">🧭 내비로 길안내</h3><div id="homeNav"></div><p class="nav-note" id="homeNavNote"></p></div>
     <div class="home-actions one">
       <button type="button" class="pri" id="homeShowRoute">🛣 내 길 자세히 보기</button>
     </div>
@@ -926,25 +913,6 @@ const ROUTES = { north: [1, 24, 29], west: [1, 2, 13, 24], gwangju: [1, 13, 22, 
 const ORDER = ['north', 'west', 'gwangju', 'east'];
 const SHORT = { north: '장성·담양', west: '나주·무안·목포', gwangju: '광주 도심·산단', east: '순천·여수·광양' };
 
-/* ---------- 내비 연동: 도착지를 운전자가 쓰는 내비로 넘긴다 (출발지는 내비가 현재 위치로 잡음) ---------- */
-function navSearchButtons(q){
-  const n = encodeURIComponent(q);
-  return `<div class="nav-btns">
-    <a class="nav-tmap" href="tmap://search?name=${n}">TMAP<small>검색·길안내</small></a>
-    <a class="nav-kakao" href="https://map.kakao.com/link/search/${n}" target="_blank" rel="noopener">카카오맵<small>검색·길안내</small></a>
-    <a class="nav-naver" href="nmap://search?query=${n}&appname=road-murex.vercel.app">네이버지도<small>검색·길안내</small></a>
-  </div>`;
-}
-function navButtons(ti){
-  const [name, lat, lon, query] = ROUTE_PLACES[ti], n = encodeURIComponent(name);
-  if(query) return `<p class="nav-note" style="margin:0 0 6px">‘${esc(query)}’을(를) 내비에서 검색합니다. 검색 결과에서 정확한 곳을 골라 길안내를 시작하세요.</p>` + navSearchButtons(query);
-  return `<div class="nav-btns">
-    <a class="nav-tmap" href="tmap://route?goalname=${n}&goalx=${lon}&goaly=${lat}">TMAP<small>앱 열기</small></a>
-    <a class="nav-kakao" href="https://map.kakao.com/link/to/${n},${lat},${lon}" target="_blank" rel="noopener">카카오맵<small>길안내</small></a>
-    <a class="nav-naver" href="nmap://route/car?dlat=${lat}&dlng=${lon}&dname=${n}&appname=road-murex.vercel.app">네이버지도<small>앱 열기</small></a>
-  </div>`;
-}
-const NAV_NOTE = '화물차는 내비에서 차종을 화물차로 설정하세요.';
 
 /* ---------- 경로 결빙 분석 ----------
    길찾기 API 없이, 관측차량이 실제로 달린 도로(관측 경로)를 도로망으로 삼아 출발지→도착지 최단 경로를 찾고
@@ -1136,7 +1104,6 @@ function analyzeRoute(){
     ${ov.html}
     ${far.length ? `<p class="note" style="margin:6px 0 0">📍 ${far.join(', ')}은 관측 도로에서 떨어져 있어 가까운 관측 도로부터 분석했어요.</p>` : ''}
     ${RWIS_URL ? '<p class="rw-now" hidden style="margin:8px 0 0;font-size:14px"></p>' : ''}
-    <div class="nav-box" style="margin-top:10px"><h3>🧭 길안내 (도착: ${esc(tn)})</h3>${navButtons(ti)}<p class="nav-note">${NAV_NOTE}</p></div>
     <details class="route-more"><summary>자세히 보기</summary>
     ${thin ? '' : `<div class="route-bar" aria-label="구간 비율: 위험 ${pctOf(seg.danger)}%, 주의 ${pctOf(seg.caution)}%, 안전 ${pctOf(seg.safe)}%">
       <i style="width:${pctOf(seg.danger)}%;background:${SEV_COLOR.danger}"></i><i style="width:${pctOf(seg.caution)}%;background:${SEV_COLOR.caution}"></i><i style="width:${pctOf(seg.safe)}%;background:${SEV_COLOR.safe}"></i>
@@ -1270,9 +1237,8 @@ function addrSearch(q){
   const show = () => {
     const v = q.value.trim(); if(!v){ ul.hidden = true; ul.innerHTML = ''; return; }
     const r = addrSearch(v); found = r.list; lastMiss = r.miss;
-    const navRow = `<li class="nav"><p>🧭 <b>‘${esc(v)}’</b> 내비에서 바로 찾기 — 상호·건물·번지까지 정확히 찾습니다</p>${navSearchButtons(v)}</li>`;
-    ul.innerHTML = navRow + (found.length
-      ? (r.miss.length ? `<li class="msg">결빙 분석은 동네 기준이에요. 아래에서 동네를 골라 주세요. [도착]으로 고르면 내비 길안내는 ‘${esc(v)}’ 전체로 검색합니다.</li>` : '') + found.map((e, i) => `<li><span>${esc(e.label)}${e.base ? '<small>기본 출발지</small>' : e.dong ? '' : '<small>시·군·구 중심</small>'}</span><button type="button" class="from" data-i="${i}" data-k="from" aria-label="${esc(e.label)} 출발지로">출발</button><button type="button" class="to" data-i="${i}" data-k="to" aria-label="${esc(e.label)} 도착지로">도착</button></li>`).join('')
+    ul.innerHTML = (found.length
+      ? (r.miss.length ? `<li class="msg">결빙 분석은 동네 기준이에요. 아래에서 동네를 골라 주세요.</li>` : '') + found.map((e, i) => `<li><span>${esc(e.label)}${e.base ? '<small>기본 출발지</small>' : e.dong ? '' : '<small>시·군·구 중심</small>'}</span><button type="button" class="from" data-i="${i}" data-k="from" aria-label="${esc(e.label)} 출발지로">출발</button><button type="button" class="to" data-i="${i}" data-k="to" aria-label="${esc(e.label)} 도착지로">도착</button></li>`).join('')
       : `<li class="msg">결빙 분석할 동네를 찾지 못했어요. 시·군이나 읍·면·동 이름을 함께 넣어 주세요. (예: 광산구 ○○물류센터)</li>`);
     ul.hidden = false;
   };
@@ -1281,11 +1247,8 @@ function addrSearch(q){
   ul.addEventListener('click', ev => {
     const b = ev.target.closest('button[data-i]'); if(!b) return;
     const e = found[+b.dataset.i]; if(!e) return;
-    const isTo = b.dataset.k === 'to', typed = q.value.trim();
-    // 상호·번지처럼 동네 이름 말고 더 적은 말이 있으면 그 말을 내비 검색어로 기억한다 (결빙 분석은 동네 기준)
-    const exact = isTo && typed && (/[0-9]/.test(typed) || lastMiss.length);
-    const i = exact ? addPlace(`${typed.slice(0, 40)} (${e.label})`, e.lat, e.lon, typed.slice(0, 60))
-      : e.base ? ROUTE_PLACES.findIndex(p => p[0] === e.label) : addPlace(e.label, e.lat, e.lon);
+    const isTo = b.dataset.k === 'to';
+    const i = e.base ? ROUTE_PLACES.findIndex(p => p[0] === e.label) : addPlace(e.label, e.lat, e.lon);
     $(isTo ? '#routeTo' : '#routeFrom').value = i;
     q.value = ''; show(); q.blur();
     const other = $(isTo ? '#routeFrom' : '#routeTo');
@@ -2170,8 +2133,6 @@ async function renderHome(){
   const st = routeStats(fi, ti);
   if(!st){ $('#homeTop3').innerHTML = '<p class="t3-msg">두 곳을 잇는 관측 도로가 없어요</p>'; return; }
   renderTop3(st, fn, tn);
-  $('#homeNavTitle').textContent = `🧭 내비로 길안내 (도착: ${tn})`;
-  $('#homeNav').innerHTML = navButtons(ti); $('#homeNavNote').textContent = NAV_NOTE;
   $('#homeShowRoute').textContent = `🛣 내 길 자세히 보기${st.hots.length ? ` · 해마다 어는 곳 ${st.hots.length}곳` : ''}`;
   $('#homeHot').innerHTML = `<span class="bi">❄</span><span>${esc(fn)} → ${esc(tn)} 약 ${Math.round(st.total)}km${st.hots.length ? ` · 해마다 어는 곳 <b>${st.hots.length}곳</b>` : ''}</span><span class="go">지도에서 보기 ›</span>`;
   // 기상청 관측이 느릴 때가 있어 5초만 기다리고 먼저 그린다 → 관측이 오면 다시 그린다
