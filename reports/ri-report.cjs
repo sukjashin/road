@@ -351,12 +351,18 @@ let dangerHtml = null;
 if(multi){
   const [dA, dB] = [D.find(d => d.day !== interestDay), D.find(d => d.day === interestDay)];   // dA = 먼저 날, dB = 기준일
   const KC = { a: '#2a78d6', b: '#8a4fd6', both: '#dc3c3d' };
-  const KN = { a: `${mmdd(dA.day)}에만 위험`, b: `${mmdd(dB.day)}에만 위험`, both: '두 날 모두 위험' };
+  const KN = { a: `${mmdd(dA.day)}에만 하위 5%(참고)`, b: `${mmdd(dB.day)}에만 하위 5%(참고)`, both: '위험 — 이틀 겹침' };
   // 점마다 분류(기준일 경로 위 + 먼저 날에만 지나간 곳)
   pts.forEach(p => {
     const a = p.only ? p.lv === 3 : (p.lvs[dA.day] === 3), b = !p.only && p.lvs[dB.day] === 3;
-    p.dk = a && b ? 'both' : a ? 'a' : b ? 'b' : null;
+    p.fa = a; p.fb = b;
   });
+  // 위험 = 두 날 위험구간이 겹치는 곳(관측자 요청: "이틀 동안 두 군데가 겹쳐지면 위험").
+  // 날마다 하위 5% 점을 150m 안에서 이어 구간을 만들고, 한 점이라도 다른 날과 겹치는 구간은 그 구간 전체(두 날 것 모두)를 위험으로 본다.
+  const dayRuns = f => { const out = []; let cur = null; pts.forEach((p, i) => { if(!p[f]) return; if(cur && pts[cur[cur.length - 1]].seg === p.seg && p.x - pts[cur[cur.length - 1]].x <= 0.15) cur.push(i); else { cur = [i]; out.push(cur); } }); return out; };
+  const hitRuns = [...dayRuns('fa'), ...dayRuns('fb')].filter(ix => ix.some(i => pts[i].fa && pts[i].fb));
+  const inBoth = new Set(); hitRuns.forEach(ix => { for(let i = ix[0]; i <= ix[ix.length - 1]; i++) inBoth.add(i); });
+  pts.forEach((p, i) => { p.dk = inBoth.has(i) ? 'both' : p.fa ? 'a' : p.fb ? 'b' : null; });
   // 같은 분류가 150m 안에 이어지면 한 구간
   const runs = { a: [], b: [], both: [] };
   ['a', 'b', 'both'].forEach(k => {
@@ -393,7 +399,7 @@ if(multi){
     BM.areas.forEach(a => { const r = a.g[0][0], cx = r.reduce((t, q) => t + q[0], 0) / r.length, cy = r.reduce((t, q) => t + q[1], 0) / r.length; if(cx > x0 && cx < x1 && cy > y0 && cy < y1) g += `<text x="${X(cx)}" y="${Y(cy)}" font-size="11" fill="#9a9a94" text-anchor="middle">${esc(a.n)}</text>`; });
     const pl = (ix, col, w) => `<polyline points="${(ix.length > 1 ? ix : [ix[0], ix[0]]).map(i => `${X(pts[i].lon)},${Y(pts[i].lat)}`).join(' ')}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
     let run = []; pts.forEach((p, i) => { if(i && pts[i - 1].seg !== p.seg){ if(run.length > 1) g += pl(run, '#b5b5b5', 2.2); run = []; } run.push(i); }); if(run.length > 1) g += pl(run, '#b5b5b5', 2.2);
-    ['a', 'b', 'both'].forEach(k2 => runs[k2].forEach(ix => { g += pl(ix, KC[k2], k2 === 'both' ? 7 : 5); }));
+    ['a', 'b', 'both'].forEach(k2 => runs[k2].forEach(ix => { g += pl(ix, KC[k2], k2 === 'both' ? 8 : 3.5); }));
     both.slice(0, 10).forEach(r => { g += `<circle cx="${X(r.lon)}" cy="${Y(r.lat)}" r="9" fill="#fff" stroke="#222" stroke-width="1.5"/><text x="${X(r.lon)}" y="${(+Y(r.lat) + 4).toFixed(1)}" font-size="11" font-weight="700" text-anchor="middle">${r.rank}</text>`; });
     return `<svg viewBox="0 0 ${W} ${H}" width="100%" xmlns="http://www.w3.org/2000/svg" style="background:#eaf1f6;border-radius:8px">${g}</svg>`;
   };
@@ -406,29 +412,30 @@ if(multi){
 <style>${lcss}${css}
 #lm{height:560px;border-radius:8px}.leg span{white-space:nowrap}.leg i{height:6px}.n{background:#fff;border:2px solid #222;border-radius:50%;font:700 12px sans-serif;text-align:center;line-height:18px}
 .print{display:none}@media print{#lm{display:none}.print{display:block}}</style></head><body><div class="wrap">
-<h1>위험구간 합침 — ${days.map(mmdd).join(' · ')}</h1>
-<div class="sub">광주지방기상청 관측과 · 결빙지수(RI) 방법(박문수 외, 2021) · 위험 기준 = 그날 주행에서 노면온도 편차(DT) 또는 편차 변화량(ΔDT)이 하위 5%(논문 RI 2)</div>
+<h1>위험구간 — ${days.map(mmdd).join(' · ')} 이틀 겹침</h1>
+<div class="sub">광주지방기상청 관측과 · 결빙지수(RI) 방법(박문수 외, 2021) · 하위 5% = 그날 주행에서 노면온도 편차(DT) 또는 편차 변화량(ΔDT)이 하위 5%(논문 RI 2) · <b>위험 = 이틀의 하위 5% 구간이 겹치는 곳</b></div>
 <div class="kpi">
-<div><b style="color:${KC.a}">${f1(dayKm(dA))}km</b><span>${fmtDay(dA.day)} 위험 (${dA.t0}~${dA.t1})</span></div>
-<div><b style="color:${KC.b}">${f1(dayKm(dB))}km</b><span>${fmtDay(dB.day)} 위험 (${dB.t0}~${dB.t1})</span></div>
-<div><b style="color:${KC.both}">${f1(kmOf('both'))}km</b><span>두 날 모두 위험 · ${both.length}곳</span></div>
-<div><b>${f1(kmOf('a') + kmOf('b') + kmOf('both'))}km</b><span>합친 위험구간 전체</span></div></div>
-<h2>1. 날짜별 위험구간을 합친 지도</h2><div class="leg">${leg}<span>①… 두 날 모두 위험 — 긴 순 10곳</span></div>
+<div><b style="color:${KC.a}">${f1(dayKm(dA))}km</b><span>${fmtDay(dA.day)} 하위 5% (${dA.t0}~${dA.t1})</span></div>
+<div><b style="color:${KC.b}">${f1(dayKm(dB))}km</b><span>${fmtDay(dB.day)} 하위 5% (${dB.t0}~${dB.t1})</span></div>
+<div><b style="color:${KC.both}">${f1(kmOf('both'))}km</b><span>위험 (이틀 겹침) · ${both.length}곳</span></div>
+<div><b>${f1(kmOf('a') + kmOf('b'))}km</b><span>한 날만 하위 5% (참고)</span></div></div>
+<h2>1. 날짜별 위험구간을 합친 지도</h2><div class="leg">${leg}<span>①… 위험 — 긴 순 10곳</span></div>
 <div id="lm"></div><div class="print">${svgDanger(860, 560)}</div>
-<h2 class="pb">2. 두 날 모두 위험한 곳 (긴 순, ${both.length}곳)</h2>
+<h2 class="pb">2. 위험 — 이틀 동안 겹친 곳 (긴 순, ${both.length}곳)</h2>
 <table><thead><tr><th>순위</th><th>위치</th><th>길이</th><th>${mmdd(dA.day)} 시각</th><th>${mmdd(dA.day)} 최저 노면(℃)</th><th>${mmdd(dB.day)} 시각</th><th>${mmdd(dB.day)} 최저 노면(℃)</th><th>위도, 경도</th></tr></thead><tbody>${rowsHtml}</tbody></table>
 <h2>3. 만든 방법</h2><ul>
-<li>날마다 그날 주행 안에서 따로 위험(하위 5%) 지점을 고른 뒤, 같은 곳(${MATCH_KM * 1000}m 안)끼리 겹쳐 보았습니다.</li>
-<li>색: <b style="color:${KC.both}">빨강</b> = 두 날 모두 위험, <b style="color:${KC.b}">보라</b> = ${mmdd(dB.day)}에만 위험, <b style="color:${KC.a}">파랑</b> = ${mmdd(dA.day)}에만 위험(${mmdd(dA.day)}에만 지나간 길 포함). 150m 안에 이어진 같은 색은 한 구간으로 봅니다.</li>
-<li>두 날 모두 위험한 곳은 날씨가 달라도 <b>되풀이해서 주변보다 차가운 곳</b>이라, 살얼음 취약구간으로 가장 믿을 만합니다.</li>
+<li>날마다 그날 주행 안에서 따로 하위 5% 지점을 고르고, 150m 안에 이어진 지점은 한 구간으로 묶었습니다.</li>
+<li><b>위험</b>: 이틀의 하위 5% 구간이 한 곳이라도 겹치면(${MATCH_KM * 1000}m 안) 그 두 구간 전체를 위험으로 봅니다.</li>
+<li>색: <b style="color:${KC.both}">빨강</b> = 위험(이틀 겹침), <b style="color:${KC.b}">보라</b> = ${mmdd(dB.day)}에만 하위 5%, <b style="color:${KC.a}">파랑</b> = ${mmdd(dA.day)}에만 하위 5%(${mmdd(dA.day)}에만 지나간 길 포함). 보라·파랑은 하루만 나타난 곳이라 참고로만 보여 줍니다.</li>
+<li>이틀 모두 나타난 곳은 날씨가 달라도 <b>되풀이해서 주변보다 차가운 곳</b>이라, 살얼음 취약구간으로 가장 믿을 만합니다.</li>
 <li>근거: 박문수 외(2021), 「도로기상차량으로 관측한 노면온도자료를 이용한 도로살얼음 취약 구간 산정」, 『대기』 31(5), 525–537.</li></ul>
 </div>
 <script>${lf}</script><script>
 const D=${JSON.stringify(LD)},C=${JSON.stringify(KC)},N=${JSON.stringify(KN)};
 const m=L.map('lm');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap contributors'}).addTo(m);
 const all=[];D.route.forEach(r=>{all.push(...r);L.polyline(r,{color:'#8a8a8a',weight:3,opacity:.6,interactive:false}).addTo(m)});
-['a','b','both'].forEach(k=>D.runs[k].forEach(r=>L.polyline(r.c,{color:C[k],weight:k==='both'?9:6,opacity:.95}).addTo(m).bindPopup('<b>'+N[k]+'</b><br>'+r.label+'<br>'+r.t+' · '+r.len+'m')));
-D.top.forEach(t=>L.marker([t.lat,t.lon],{icon:L.divIcon({className:'n',html:t.rank,iconSize:[22,22]})}).addTo(m).bindPopup('<b>'+t.rank+'위 · 두 날 모두 위험</b><br>'+t.label+'<br>'+t.len+'m'));
+['a','b','both'].forEach(k=>D.runs[k].forEach(r=>L.polyline(r.c,{color:C[k],weight:k==='both'?10:4,opacity:k==='both'?.95:.7}).addTo(m).bindPopup('<b>'+N[k]+'</b><br>'+r.label+'<br>'+r.t+' · '+r.len+'m')));
+D.top.forEach(t=>L.marker([t.lat,t.lon],{icon:L.divIcon({className:'n',html:t.rank,iconSize:[22,22]})}).addTo(m).bindPopup('<b>'+t.rank+'위 · 위험(이틀 겹침)</b><br>'+t.label+'<br>'+t.len+'m'));
 m.fitBounds(all,{padding:[20,20]});
 </script></body></html>`;
   fs.writeFileSync(path.join(OUT, '위험구간_합침.html'), dangerHtml);
