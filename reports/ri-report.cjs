@@ -227,24 +227,53 @@ const report = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><titl
 fs.writeFileSync(path.join(OUT, '결빙지수_보고서.html'), report);
 
 /* ---------- 인터랙티브 지도(Leaflet, 인터넷 지도 배경) ---------- */
-const lines = [];
-let curL = null;
-pts.forEach((p, i) => {
-  const ri = SL[i], brk = i && pts[i - 1].seg !== p.seg;
-  if(!curL || curL.ri !== ri || brk){ const prev = curL && !brk ? curL.c[curL.c.length - 1] : null; curL = { ri, c: prev ? [prev] : [], t: p.time }; lines.push(curL); }
-  curL.c.push([+p.lat.toFixed(5), +p.lon.toFixed(5)]);
+// 지도는 한눈에 보이게: 1km 안에 이어지는 구간들을 한 '묶음'으로 합치고, 묶음 단계는 그 안의 가장 높은 단계(합치기 규칙과 같음)
+const ZONE_GAP_KM = Number(process.env.ZONE_GAP || 1);
+const zones = [];
+[...secs].sort((a, b) => a.ix[0] - b.ix[0]).forEach(sc => {
+  const z = zones[zones.length - 1];
+  if(z && pts[z.end].seg === pts[sc.ix[0]].seg && sc.x0 - pts[z.end].x <= ZONE_GAP_KM){ z.end = sc.ix[sc.ix.length - 1]; z.secs.push(sc); }
+  else zones.push({ start: sc.ix[0], end: sc.ix[sc.ix.length - 1], secs: [sc] });
 });
-const mapData = { lines: lines.filter(l => l.c.length > 1), secs: secs.map(s => ({ rank: s.rank, ri: s.riMax, label: s.label, t: `${s.t0}~${s.t1}`, len: Math.round(s.len), dt: +f2(s.dtMin), road: +f1(s.roadMin), lat: s.lat, lon: s.lon })) };
+zones.forEach(z => {
+  z.lv = Math.max(...z.secs.map(s => s.riMax));
+  z.len = (pts[z.end].x - pts[z.start].x) * 1000 + P.stepM;
+  z.roadMin = Math.min(...z.secs.map(s => s.roadMin));
+  z.dtMin = Math.min(...z.secs.map(s => s.dtMin));
+  z.best = Math.min(...z.secs.map(s => s.rank));
+  const mid = pts[Math.floor((z.start + z.end) / 2)];
+  z.lat = mid.lat; z.lon = mid.lon; z.label = labelOf(mid.lat, mid.lon);
+  z.t = `${pts[z.start].time}~${pts[z.end].time}`;
+});
+zones.sort((a, b) => b.lv - a.lv || a.best - b.best).forEach((z, k) => { z.rank = k + 1; });
+console.log(`지도 묶음(${ZONE_GAP_KM}km): ${zones.length}곳 ${(zones.reduce((a, z) => a + z.len, 0) / 1000).toFixed(1)}km — 위험 ${zones.filter(z => z.lv === 3).length}·주의 ${zones.filter(z => z.lv === 2).length}·관심 ${zones.filter(z => z.lv === 1).length}`);
+// 경로(회색, 토막별)와 묶음별 취약구간 선 — 묶음 안 구간은 모두 묶음 단계 색
+const route = [];
+let rr = null;
+pts.forEach((p, i) => { if(!rr || pts[i - 1].seg !== p.seg){ rr = []; route.push(rr); } rr.push([+p.lat.toFixed(4), +p.lon.toFixed(4)]); });
+const ll = ix => ix.map(i => [+pts[i].lat.toFixed(5), +pts[i].lon.toFixed(5)]);
+const mapData = {
+  route: route.filter(r => r.length > 1).map(r => r.filter((_, k) => k % 4 === 0 || k === r.length - 1)),
+  zones: zones.map(z => ({ rank: z.rank, lv: z.lv, label: z.label, t: z.t, len: Math.round(z.len), n: z.secs.length,
+    road: +f1(z.roadMin), lat: +z.lat.toFixed(5), lon: +z.lon.toFixed(5), lines: z.secs.map(sc => ll(sc.ix)) }))
+};
 const lf = fs.readFileSync(path.join(ROOT, 'lib/leaflet/leaflet.js'), 'utf8'), lcss = fs.readFileSync(path.join(ROOT, 'lib/leaflet/leaflet.css'), 'utf8');
 const mapHtml = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>도로살얼음 취약 4단계 지도 — ${summary.day}</title>
-<style>${lcss}html,body,#m{height:100%;margin:0;font-family:'Noto Sans KR','Malgun Gothic',sans-serif}.box{position:absolute;z-index:999;top:10px;left:50px;background:#fff;padding:8px 12px;border-radius:8px;box-shadow:0 1px 6px #0003;font-size:13px}.box i{display:inline-block;width:20px;height:5px;border-radius:3px;margin:0 4px 0 10px;vertical-align:middle}.n{background:#fff;border:2px solid #222;border-radius:50%;font:700 11px sans-serif;text-align:center;line-height:16px}</style></head><body>
-<div id="m"></div><div class="box"><b>${summary.day} 도로살얼음 취약 4단계</b><br>${[3, 2, 1, 0].map(k => `<i style="background:${C[k]}"></i>${NAME[k]}`).join('')} · 숫자=순위</div>
+<style>${lcss}html,body,#m{height:100%;margin:0;font-family:'Noto Sans KR','Malgun Gothic',sans-serif}.box{position:absolute;z-index:999;top:10px;left:50px;background:#fff;padding:8px 12px;border-radius:8px;box-shadow:0 1px 6px #0003;font-size:13px}.box{max-width:300px}.box small{color:#666;display:block;margin-top:4px;line-height:1.4}.lv{display:flex;gap:10px;margin-top:6px}.lv label{cursor:pointer;white-space:nowrap}.box i{display:inline-block;width:18px;height:6px;border-radius:3px;margin:0 4px 0 2px;vertical-align:middle}.n{background:#fff;border:2px solid #222;border-radius:50%;font:700 12px sans-serif;text-align:center;line-height:18px}</style></head><body>
+<div id="m"></div><div class="box"><b>${summary.day} 도로살얼음 취약구간</b>
+<div class="lv">${[3, 2, 1].map(k => `<label><input type="checkbox" data-lv="${k}" checked><i style="background:${C[k]}"></i>${NAME[k]} ${zones.filter(z => z.lv === k).length}곳</label>`).join('')}</div>
+<small>${ZONE_GAP_KM}km 안에 이어진 구간은 한 곳으로 묶고 가장 높은 단계로 표시 · 숫자 = 위험 순위 상위 10곳 · 선을 누르면 자세히</small></div>
 <script>${lf}</script><script>
 const D=${JSON.stringify(mapData)},C=${JSON.stringify(C)},N=${JSON.stringify(NAME)};
 const m=L.map('m');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap contributors'}).addTo(m);
-const all=[];D.lines.forEach(l=>{all.push(...l.c);L.polyline(l.c,{color:C[l.ri],weight:l.ri?7:3,opacity:.95}).addTo(m).bindTooltip(N[l.ri]+' · '+l.t)});
-D.secs.forEach(s=>L.marker([s.lat,s.lon],{icon:L.divIcon({className:'n',html:s.rank,iconSize:[20,20]})}).addTo(m)
- .bindPopup('<b>'+s.rank+'위 · '+N[s.ri]+'</b><br>'+s.label+'<br>'+s.t+' · '+s.len+'m<br>최저 DT '+s.dt+' · 최저 노면 '+s.road+'℃'));
+const all=[];D.route.forEach(r=>{all.push(...r);L.polyline(r,{color:'#7a7a7a',weight:3,opacity:.7,interactive:false}).addTo(m)});
+const groups={1:L.layerGroup().addTo(m),2:L.layerGroup().addTo(m),3:L.layerGroup().addTo(m)};
+[1,2,3].forEach(lv=>D.zones.filter(z=>z.lv===lv).forEach(z=>{
+  const pop='<b>'+z.rank+'위 · '+N[z.lv]+'</b><br>'+z.label+'<br>'+z.t+' · 약 '+(z.len>=1000?(z.len/1000).toFixed(1)+'km':z.len+'m')+(z.n>1?' (구간 '+z.n+'개 묶음)':'')+'<br>최저 노면온도 '+z.road+'℃';
+  z.lines.forEach(c=>L.polyline(c,{color:C[z.lv],weight:8,opacity:.95}).bindPopup(pop).addTo(groups[lv]));
+  if(z.rank<=10)L.marker([z.lat,z.lon],{icon:L.divIcon({className:'n',html:z.rank,iconSize:[22,22]})}).bindPopup(pop).addTo(groups[lv]);
+}));
+document.querySelectorAll('[data-lv]').forEach(cb=>cb.onchange=()=>cb.checked?groups[cb.dataset.lv].addTo(m):groups[cb.dataset.lv].remove());
 m.fitBounds(all,{padding:[20,20]});
 </script></body></html>`;
 fs.writeFileSync(path.join(OUT, '결빙지수_지도.html'), mapHtml);
