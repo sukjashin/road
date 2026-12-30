@@ -155,7 +155,7 @@ a{color:var(--ice)}
 .legend [hidden]{display:none}
 .legend.aws-on .aws-only{display:flex}
 .legend .rw-only{display:none}
-.legend .ri-only{display:none}.legend.ri-on .ri-only{display:flex}.legend.ri-on .ice-only{display:none}.legend .ri-head{font-weight:800;font-size:11.5px;color:var(--sub)}
+.legend .ri-only{display:none}.legend.ri-on .ri-only{display:flex}.legend.ri-on .ice-only{display:none}.legend .ri-head{font-weight:800;font-size:11.5px;color:var(--sub)}.legend span small{margin-left:4px;font-size:10.5px;font-weight:600;color:var(--sub)}
 body[data-tab=route] .layer.map-only{display:none}   /* 취약구간·노면온도(과거 관측)는 결빙지도에서만 — 내 경로는 실시간 자료만 */
 .legend.rw-on .rw-only{display:flex}
 .legend i.dot{width:7px;height:7px;border-radius:50%;margin:0 5px}
@@ -503,21 +503,22 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
 <div id="map" role="application" aria-label="도로 결빙 지도. 끌어서 이동, 휠이나 두 손가락으로 확대·축소, 키보드 방향키와 +/− 키도 됩니다."></div>
 
 <nav class="layers" aria-label="지도에 보일 자료">
-  <button class="layer map-only" type="button" data-layer="ri" aria-pressed="true">취약구간</button>
-  <button class="layer map-only" type="button" data-layer="ice" aria-pressed="true">노면온도</button>
+  <button class="layer map-only" type="button" data-layer="ri" aria-pressed="true" title="여러 번 관측해 늘 먼저 어는 곳">취약구간</button>
+  <button class="layer map-only" type="button" data-layer="ice" aria-pressed="true" title="새벽에 실제로 잰 노면온도">노면온도</button>
   <button class="layer route-only" type="button" data-layer="aws" aria-pressed="true"><span class="ic">🌡</span>기온·안개</button>
   <button class="layer route-only" type="button" data-layer="rwis" aria-pressed="true"><span class="ic">🛣</span>고속도로 노면</button>
 </nav>
 
 <div class="legend" aria-label="범례">
-  <span class="ice-only"><i style="background:var(--danger)"></i>위험</span>
-  <span class="ice-only"><i style="background:var(--caution)"></i>주의</span>
-  <span class="ice-only"><i style="background:var(--safe)"></i>안전</span>
-  <span class="ri-only ri-head">취약구간(관측 비교)</span>
-  <span class="ri-only"><i style="background:#e5484d"></i>위험</span>
-  <span class="ri-only"><i style="background:#f08a24"></i>주의</span>
-  <span class="ri-only"><i style="background:#e8c200"></i>관심</span>
-  <span class="ri-only"><i style="background:#a7b2c1"></i>해당없음</span>
+  <span class="ice-only ri-head">노면온도 = 새벽에 실제로 잰 온도</span>
+  <span class="ice-only"><i style="background:var(--danger)"></i>위험<small>−1℃ 이하</small></span>
+  <span class="ice-only"><i style="background:var(--caution)"></i>주의<small>−1~+1℃</small></span>
+  <span class="ice-only"><i style="background:var(--safe)"></i>안전<small>+1℃ 넘음</small></span>
+  <span class="ri-only ri-head">취약구간 = 늘 먼저 어는 곳</span>
+  <span class="ri-only"><i style="background:#e5484d"></i>위험<small>잴 때마다 가장 차가움</small></span>
+  <span class="ri-only"><i style="background:#f08a24"></i>주의<small>자주 차가움</small></span>
+  <span class="ri-only"><i style="background:#e8c200"></i>관심<small>한 번 차가웠음</small></span>
+  <span class="ri-only"><i style="background:#a7b2c1"></i>해당없음<small>보통</small></span>
   <span class="fp-only" hidden><i class="dot" style="background:#93c5fd;border:2px dashed #1e3a8a;width:8px;height:8px;border-radius:50%"></i>늘 차가운 곳</span>
   <span class="aws-only"><i class="dot" style="background:#60a5fa"></i>기온 영하</span>
   <span class="aws-only"><i class="dot" style="background:#8796ad"></i>기온 영상</span>
@@ -537,7 +538,7 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
   </button>
   <div class="sheet-body" id="sheetBody">
     <section class="route-box" aria-labelledby="routeTitle">
-      <h3 id="routeTitle">🛣 내 경로 결빙 분석</h3>
+      <h3 id="routeTitle">🛣 실시간 자료 · 내 길 날씨</h3>
       <div class="addr-box" style="margin:0 0 8px">
         <input id="addrQ" type="search" autocomplete="off" enterkeyhint="search" placeholder="🔍 목적지 검색 (주소·상호·동네)" aria-label="주소·상호·동네 이름으로 출발지·도착지 찾기" aria-controls="addrList">
         <ul class="addr-list" id="addrList" hidden></ul>
@@ -551,7 +552,7 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
       <div class="route-res" id="routeRes" hidden></div>
     </section>
     <div id="destList"></div>
-    <p class="note">노면온도는 기상청 관측차량이 2023~2026년 겨울 새벽(4~8시)에 실제로 달리며 잰 노면온도입니다.<br><b>취약구간</b>은 같은 길을 여러 번 관측해, 그때마다 주변보다 눈에 띄게 차가웠던 곳(논문 결빙지수 하위 5%·10%)을 비교한 것입니다. 위험 = 절반 넘게 하위 5%, 주의 = 절반 넘게 하위 10%, 관심 = 하위 5%가 한 번 이상.</p>
+    <p class="note">모두 기상청 관측차량이 2023~2026년 겨울 새벽에 직접 달리며 잰 자료예요.<br><b>노면온도</b> = 새벽에 실제로 잰 온도예요. 추운 날은 길 전체가 빨갛게 나와요.<br><b>취약구간</b> = 같은 길을 여러 번 재서, 잴 때마다 주변보다 더 차가웠던 곳이에요(다리 위·그늘·골짜기 등). 추워지면 가장 먼저 어는 곳이에요.</p>
   </div>
 </aside>
 
@@ -621,7 +622,7 @@ body.sheet-open[data-tab=map] .quick,body.sheet-open[data-tab=route] .quick{disp
 <nav class="tabbar" aria-label="메뉴">
   <button type="button" data-tab="home" aria-current="page"><span class="ic">🏠</span>홈</button>
   <button type="button" data-tab="map"><span class="ic">🗺</span><span class="tl">결빙지도<small>(관측자료)</small></span></button>
-  <button type="button" data-tab="route"><span class="ic">🛣</span><span class="tl">내 경로<small>(실시간 자료)</small></span></button>
+  <button type="button" data-tab="route"><span class="ic">🛣</span><span class="tl">실시간 자료</span></button>
   <button type="button" data-tab="info"><span class="ic">⚠</span>특보·안내</button>
 </nav>
 
@@ -2208,7 +2209,7 @@ async function renderHome(){
     $('#pkTitle').textContent = w === 'to' ? '도착지 고르기' : '출발지 고르기';
     $('#pkBody').innerHTML = PLACE_GROUPS.map(([g, ids]) => `<div class="pk-g"><span>${esc(g)}</span><div>${ids.map(i =>
       `<button type="button" data-i="${i}" aria-pressed="${+sel.value === i}"${+other.value === i ? ' disabled title="출발지와 도착지가 같아요"' : ''}>${esc(ROUTE_PLACES[i][0])}</button>`).join('')}</div></div>`).join('')
-      + `<p class="pk-note">산단 등 자세한 곳은 '내 경로'에서 주소로 찾을 수 있어요.</p>`;
+      + `<p class="pk-note">산단 등 자세한 곳은 '실시간 자료'에서 주소로 찾을 수 있어요.</p>`;
     pk.hidden = false;
     pk.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => { sel.value = b.dataset.i; close(); apply(); }));
   };
@@ -2241,7 +2242,7 @@ function setTab(name){
   if(name === 'info') renderInfoWarnings();
   if(['map', 'route'].includes(name)) setTimeout(() => map.invalidateSize(), 50);
   const sheet = $('#sheet');
-  if($('#sheetTitle')) $('#sheetTitle').textContent = name === 'route' ? '🛣 내 경로 결빙 분석' : '방면별 결빙 현황';
+  if($('#sheetTitle')) $('#sheetTitle').textContent = name === 'route' ? '🛣 실시간 자료 · 내 길 날씨' : '방면별 결빙 현황';
   iceFocus(name === 'route');
   // 기온·안개, 고속도로 노면은 '내 경로'에서만 보인다 — 결빙지도로 오면 숨기고, 다시 '내 경로'로 가면 켜 둔 것만 다시 보인다
   ['aws', 'rwis'].forEach(k => { const on = name === 'route' && document.querySelector(`.layer[data-layer=${k}]`)?.getAttribute('aria-pressed') === 'true';
