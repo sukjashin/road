@@ -1,10 +1,10 @@
 // 화물운전자용 안내 화면(guide.html)에 쓸 요약 자료를 만든다.
-// 입력: road-observations.js (build-observations.cjs가 만든 내장 관측자료)
+// 입력: road-observations-*.js + road-observations.js (build-observations.cjs가 만든 내장 관측자료)
 // 출력: driver-data.js  — 실행: node build-driver-data.cjs
 const fs = require('fs');
 const path = require('path');
 
-const src = fs.readFileSync(path.join(__dirname, 'road-observations.js'), 'utf8');
+const src = require('./build-observations.cjs').loadBundleSource();   // road-observations-1.js … 조각 + road-observations.js
 const OBS = new Function(src + '\nreturn BUILTIN_OBSERVATIONS;')();
 
 /* 판정 기준 — guide.html / map.html과 같다 */
@@ -16,6 +16,13 @@ function parseTimeMs(t){
   const m = String(t).match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
   return m ? Date.UTC(+m[1], +m[2]-1, +m[3], +m[4], +m[5], +(m[6]||0)) : NaN; // 현지시각을 그대로 UTC 칸에 담아 계산
 }
+// 결빙지도에서 지운 구간(관측자 요청)
+// - 2025-01-15 08:06~ : 곡성 삼기IC→겸면 원평리 호남고속도로 복귀길과 그 뒤 정차(27번 국도와 두 줄로 겹쳐 보임)
+// 광주지방기상청 주차장(관측차 출발·도착지): 주차장 안을 천천히 움직인 기록은 도로 관측이 아니므로 뺀다
+const BASE = { lat: 35.1733, lon: 126.8915 }, BASE_R = 0.12;
+const CUT = [
+  { from: '2025-01-15 08:06', to: '2025-01-15 23:59:59' },
+];
 function km(a, b){
   const R = 6371, r = Math.PI/180;
   const h = Math.sin((b.lat-a.lat)*r/2)**2 + Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin((b.lon-a.lon)*r/2)**2;
@@ -94,7 +101,8 @@ function labelOf(lat, lon){
 /* 화물 목적지 방면 — 관측 경로가 지나간 권역 */
 const CORRIDORS = [
   { id: 'gwangju', name: '광주 도심·산단', desc: '하남·첨단·평동산단, 도심 외곽순환' },
-  { id: 'west', name: '나주·무안·목포 방면', desc: '나주, 함평, 무안, 남악, 목포항·대불산단' },
+  { id: 'west', name: '나주·무안·목포 방면', desc: '나주, 함평, 무안, 남악, 목포항·대불산단',
+    focus: [[34.74, 126.33], [35.13, 126.80]] },   // 지도 맞춤은 나주·함평·무안·목포만(해남·완도 쪽 남쪽 관측은 빼고)
   { id: 'north', name: '장성·담양 방면', desc: '장성, 담양 — 호남고속도로·국도 북부 축' },
   { id: 'east', name: '순천·여수·광양 방면', desc: '화순·곡성·구례, 순천, 벌교·고흥, 여수·광양 산단' }
 ];
@@ -108,7 +116,8 @@ function corridorOf(lat, lon){
 
 /* ---- 주행별 분석 ---- */
 const drives = OBS.map(f => {
-  const rows = parseRows(f.text);
+  // 사용자가 지운 구간: 시작 시각 이상 ~ 끝 시각 미만 행을 뺀다
+  const rows = parseRows(f.text).filter(r => !CUT.some(c => r.time >= c.from && r.time < c.to) && km(r, BASE) > BASE_R);
   weigh(rows);
   let dist = 0;
   for(let i = 1; i < rows.length; i++) if(!isBreak(rows[i-1], rows[i])) dist += km(rows[i-1], rows[i]);
@@ -200,7 +209,7 @@ const cellList = [...cells.values()].map(c => {
     lat: +lat.toFixed(4), lon: +lon.toFixed(4),
     visits: c.dates.size, dangerDays: c.dangerDates.size, dangerYears: [...c.dangerYears].sort(),
     dangerRate: +(c.dangerDates.size / c.dates.size).toFixed(2),
-    minRoad: +min.toFixed(1), meanRoad: +mean.toFixed(1)
+    minRoad: +min.toFixed(1), meanRoad: +mean.toFixed(1), rows: c.rows
   };
 });
 // 가까운 상습 격자를 한 구간으로 묶는다 (3km 이내)
@@ -212,8 +221,12 @@ repeat.forEach(c => {
   else zones.push({ lat: c.lat, lon: c.lon, cells: [c] });
 });
 const hotspots = zones.map(z => {
-  const lat = z.cells.reduce((s, c) => s + c.lat, 0)/z.cells.length;
-  const lon = z.cells.reduce((s, c) => s + c.lon, 0)/z.cells.length;
+  // 격자 평균 위치는 도로에서 벗어날 수 있다(굽은 길·여러 길 평균) → 평균에 가장 가까운 '실제 위험 관측 지점'으로 옮긴다
+  const cLat = z.cells.reduce((s, c) => s + c.lat, 0)/z.cells.length;
+  const cLon = z.cells.reduce((s, c) => s + c.lon, 0)/z.cells.length;
+  let best = null, bd = 1e9;
+  z.cells.forEach(c => c.rows.forEach(r => { if(r.road > DANGER) return; const d = km({ lat: cLat, lon: cLon }, r); if(d < bd){ bd = d; best = r; } }));
+  const lat = best ? best.lat : cLat, lon = best ? best.lon : cLon;
   return {
     label: labelOf(lat, lon), corridor: corridorOf(lat, lon), lat: +lat.toFixed(4), lon: +lon.toFixed(4),
     dangerDays: Math.max(...z.cells.map(c => c.dangerDays)),
@@ -227,11 +240,19 @@ const hotspots = zones.map(z => {
 /* 지도용 경로: 연도별로 30초~1분 간격 점을 줄여 [lat, lon, 노면온도] 로 담는다 */
 const tracks = drives.map(d => {
   const pts = [];
-  let last = null;
+  let last = null, skipped = [];
+  const put = r => { pts.push([+r.lat.toFixed(4), +r.lon.toFixed(4), +r.road.toFixed(1), isFinite(r.air) ? +r.air.toFixed(1) : null, r.time.slice(11, 16), last && isBreak(last, r) ? 1 : 0]); last = r; skipped = []; };
+  // 선분 last→r 에서 r0 까지의 거리(km) — 굽은 길을 직선으로 질러가지 않게 확인
+  const off = (a, b, q) => { const c = Math.cos(a.lat * Math.PI / 180), ax = a.lon * c, ay = a.lat, dx = b.lon * c - ax, dy = b.lat - ay, L2 = dx * dx + dy * dy;
+    const t = L2 ? Math.max(0, Math.min(1, ((q.lon * c - ax) * dx + (q.lat - ay) * dy) / L2)) : 0; return 111.2 * Math.hypot(q.lon * c - ax - t * dx, q.lat - ay - t * dy); };
   d.rows.forEach(r => {
-    if(last && !isBreak(last, r) && km(last, r) < 0.4 && r.road > CAUTION) return; // 안전 구간은 성기게
-    pts.push([+r.lat.toFixed(4), +r.lon.toFixed(4), +r.road.toFixed(1), isFinite(r.air) ? +r.air.toFixed(1) : null, r.time.slice(11, 16), last && isBreak(last, r) ? 1 : 0]);
-    last = r;
+    // 안전 구간은 성기게(400m) 담되, 건너뛴 점이 직선에서 20m 넘게 벗어나면(굽은 길) 바로 앞 점을 남긴다
+    if(last && !isBreak(last, r) && km(last, r) < 0.4 && r.road > CAUTION){
+      if(skipped.length && skipped.some(q => off(last, r, q) > 0.02)) put(skipped[skipped.length - 1]);
+      skipped.push(r); return;
+    }
+    if(last && skipped.length && !isBreak(last, r) && skipped.some(q => off(last, r, q) > 0.02)) put(skipped[skipped.length - 1]);
+    put(r);
   });
   return { date: d.date, year: d.year, km: +d.dist.toFixed(1), pts };
 });
@@ -269,7 +290,10 @@ const corridors = CORRIDORS.map(c => {
   const dates = new Set(rows.map(r => r.date));
   const dawnDates = new Set(dRows.map(r => r.date));
   const cs = stats(rows), ds = stats(dRows);
-  const lats = rows.map(r => r.lat), lons = rows.map(r => r.lon);
+  // 지도에서 방면을 고르면 이 범위로 맞춘다 — 결빙지도에 그리는 새벽 관측 범위(없으면 전체)
+  const inFocus = r => !c.focus || (r.lat >= c.focus[0][0] && r.lat <= c.focus[1][0] && r.lon >= c.focus[0][1] && r.lon <= c.focus[1][1]);
+  const fd = dRows.filter(inFocus), bRows = fd.length ? fd : dRows.length ? dRows : rows;
+  const lats = bRows.map(r => r.lat), lons = bRows.map(r => r.lon);
   return {
     ...c,
     days: dates.size, dawnDays: dawnDates.size,
@@ -281,10 +305,14 @@ const corridors = CORRIDORS.map(c => {
   };
 });
 
+/* ---- 노면온도 편차(열 지문) — 계산법은 fingerprint.cjs 머리말 참고 ---- */
+require('./fingerprint.cjs').buildFingerprint(__dirname, { parseRows, isBreak, km, labelOf }).then(fingerprint => {
+const fp = fingerprint, lv = (n, l) => `${n} ${l.drives}회·쌍 ${l.pairs}개·반복성 r=${l.medianR}${l.ready ? '(사용)' : ''}·후보 ${l.cells.length}곳`;
+console.log(`노면온도 편차: 1초 자료 ${fp.sources.dense}회·1분 자료 ${fp.sources.sparse}회 | ${lv('100m칸', fp.fine)} | ${lv('500m칸', fp.coarse)} → ${fp.use ? fp.use + ' 화면 사용' : '아직 점검만(화면 변화 없음)'}`);
 const out = {
   generated: new Date().toISOString().slice(0, 10),
   criteria: { danger: DANGER, caution: CAUTION },
-  overall, years, hours, dawn, day, corridors, hotspots, firstDanger, perDrive, tracks
+  overall, years, hours, dawn, day, corridors, hotspots, firstDanger, perDrive, tracks, fingerprint
 };
 fs.writeFileSync(path.join(__dirname, 'driver-data.js'),
   '// 화물운전자 안내 화면용 요약 자료. build-driver-data.cjs가 만든다 — 직접 고치지 마세요.\nconst DRIVER_DATA = ' + JSON.stringify(out) + ';\n');
@@ -300,3 +328,5 @@ if(process.argv.includes('--report')){
   console.log('DRIVES'); perDrive.forEach(d => console.log('  ', d.date, d.start + '-' + d.end, d.km + 'km', 'danger', d.dangerPct, 'caution', d.cautionPct, 'hidden', d.hiddenPct, 'min', d.minRoad, d.minAt && d.minAt.place, '|', d.places.join('>')));
 }
 console.log('driver-data.js 작성 완료 — 주행', drives.length, '건, 상습구간', hotspots.length, '곳, 크기', fs.statSync(path.join(__dirname, 'driver-data.js')).size, 'bytes');
+
+});

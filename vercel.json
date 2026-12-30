@@ -17,6 +17,9 @@
     },
     "api/wrn.mjs": {
       "maxDuration": 30
+    },
+    "api/kma.mjs": {
+      "maxDuration": 60
     }
   }
 }

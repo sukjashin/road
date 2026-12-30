@@ -423,7 +423,7 @@ footer{padding:28px 0 calc(40px + env(safe-area-inset-bottom));color:var(--muted
         </div>
       </div>
     </div>
-    <p class="src">관측차량 실측 2023~2026년, 17회 주행 2,305km · 비율은 달린 거리 기준 · 공공 통계로도 결빙 사고 치사율은 4~6시에 가장 높습니다(도로교통공단).</p>
+    <p class="src">관측차량 실측 2023~2026년, <span id="srcTotal">17회 주행 2,305km</span> · 비율은 달린 거리 기준 · 공공 통계로도 결빙 사고 치사율은 4~6시에 가장 높습니다(도로교통공단).</p>
     </div>
   </div>
 </section>
@@ -612,6 +612,7 @@ const dawnKm10 = Math.round(D.dawn.dangerPct / 10);
 $('#heroKm').textContent = dawnKm10;
 $('#hsKm').textContent = Math.round(D.dawn.km).toLocaleString() + 'km';
 $('#hsMin').textContent = T(D.overall.minRoad);
+$('#srcTotal').textContent = `${D.overall.drives}회 주행 ${Math.round(D.overall.km).toLocaleString()}km`;
 $('#hsDay').textContent = D.day.dangerPct.toFixed(1) + '%';
 $('#gen').textContent = '자료 생성 ' + D.generated;
 
